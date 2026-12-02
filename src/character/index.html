@@ -31,11 +31,20 @@
         <button id="btn-snooze" type="button">Tunda 10 mnt</button>
       </div>
     </div>
+    <section id="ai-chat" class="hidden" aria-label="Chat dengan BalBul">
+      <div id="ai-log" aria-live="polite"></div>
+      <form id="ai-form" autocomplete="off">
+        <input id="ai-input" maxlength="4000" placeholder="Katakan atau perintahkan reminder..." aria-label="Pesan untuk BalBul">
+        <button id="ai-send" type="submit" aria-label="Kirim">➤</button>
+        <button id="ai-close" type="button" aria-label="Tutup chat">×</button>
+      </form>
+    </section>
     <div id="char-wrap">
       <div id="body">
         <img id="char" src="../../assets/sprites/idle.png" draggable="false" alt="balBul">
         <div class="eye" id="eye-0"></div>
         <div class="eye" id="eye-1"></div>
+        <div id="ai-ask" class="hidden" aria-hidden="true">?</div>
         <img id="share-box" class="hidden" src="../../assets/share/box.svg" alt="" draggable="false">
       </div>
     </div>

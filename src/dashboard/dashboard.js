@@ -726,16 +726,15 @@ function buildBalbulAIHistory(messageLength){
   }
   return picked;
 }
-async function sendBalbulAI(event){
-  event.preventDefault();
-  const input=$('#balbul-ai-input');
-  const message=input?.value.trim();
-  if(!message||aiBusy)return;
-  if(!cloud||!cloudUser){aiError='Masuk ke akun BalBul untuk memakai chat AI.';renderBalbulAIView();return;}
+// Satu jalur untuk semua chat AI (halaman "Tanya BalBul" dan kolom chat di robot).
+// Riwayat disimpan bersama di aiMessages supaya percakapan nyambung di dua tempat.
+async function askBalbulCloud(message){
+  if(!cloud||!cloudUser)throw new Error('Masuk ke akun BalBul dulu lewat Dashboard ya.');
+  if(aiBusy)throw new Error('BalBul lagi jawab pertanyaan lain. Tunggu sebentar ya.');
   const history=buildBalbulAIHistory(message.length);
   aiMessages.push({role:'user',content:message});
   aiBusy=true;aiError='';
-  renderBalbulAIView();
+  if(view==='ai')renderBalbulAIView();
   try{
     const {data:sessionData,error:sessionError}=await cloud.auth.getSession();
     if(sessionError)throw sessionError;
@@ -750,13 +749,28 @@ async function sendBalbulAI(event){
       throw new Error(serverMessage||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.');
     }
     if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
-    aiMessages.push({role:'assistant',content:data.reply.trim()});
-  }catch(error){
-    aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';
+    const reply=data.reply.trim();
+    aiMessages.push({role:'assistant',content:reply});
+    return reply;
   }finally{
-    aiBusy=false;renderBalbulAIView();$('#balbul-ai-input')?.focus();
+    aiBusy=false;
+    if(view==='ai')renderBalbulAIView();
   }
 }
+async function sendBalbulAI(event){
+  event.preventDefault();
+  const input=$('#balbul-ai-input');
+  const message=input?.value.trim();
+  if(!message||aiBusy)return;
+  if(!cloud||!cloudUser){aiError='Masuk ke akun BalBul untuk memakai chat AI.';renderBalbulAIView();return;}
+  try{await askBalbulCloud(message);}
+  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderBalbulAIView();}
+  finally{$('#balbul-ai-input')?.focus();}
+}
+api.on('ai:request',async({id,message})=>{
+  try{api.respondBalbul({id,reply:await askBalbulCloud(String(message||'').trim())});}
+  catch(error){api.respondBalbul({id,error:error?.message||'Balasan gagal dimuat.'});}
+});
 async function openDirectChat(person,button){
   if(openingDirectIds.has(person.id))return;
   openingDirectIds.add(person.id);

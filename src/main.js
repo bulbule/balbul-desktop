@@ -883,6 +883,39 @@ ipcMain.on('app:notify-chat', (_e, payload) => {
   } catch (err) { console.error('Notifikasi chat gagal:', err); }
 });
 
+// ---------------------------------------------------------------- chat AI dari robot
+// Robot (jendela karakter) tidak punya sesi akun. Pertanyaan diteruskan ke Dashboard
+// (yang memegang sesi Supabase), lalu jawabannya dikembalikan ke robot.
+const aiPending = new Map();
+let aiSeq = 0;
+ipcMain.handle('ai:ask', (_e, message) => {
+  const text = typeof message === 'string' ? message.trim().slice(0, 4000) : '';
+  if (!text) return { error: 'Pesannya masih kosong.' };
+  if (!dashWin || dashWin.isDestroyed()) showDashboard({ silent: true });
+  const id = ++aiSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      aiPending.delete(id);
+      resolve({ error: 'BalBul kelamaan mikir. Coba lagi ya.' });
+    }, 45000);
+    aiPending.set(id, (result) => { clearTimeout(timer); resolve(result); });
+    const send = () => {
+      if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('ai:request', { id, message: text });
+    };
+    if (dashWin.webContents.isLoading()) dashWin.webContents.once('did-finish-load', () => setTimeout(send, 1500));
+    else send();
+  });
+});
+ipcMain.on('ai:respond', (event, payload) => {
+  if (!dashWin || event.sender !== dashWin.webContents) return;
+  const done = aiPending.get(payload?.id);
+  if (!done) return;
+  aiPending.delete(payload.id);
+  done(typeof payload.reply === 'string'
+    ? { reply: payload.reply }
+    : { error: typeof payload.error === 'string' ? payload.error : 'Balasan gagal dimuat.' });
+});
+
 // ---------------------------------------------------------------- update aplikasi
 // Status update dibagikan ke Pengaturan agar user bisa cek & pasang versi terbaru manual.
 let updateState = { status: 'idle', current: app.getVersion(), latest: null, percent: 0, message: '' };

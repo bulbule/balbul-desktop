@@ -362,7 +362,7 @@ function setInteractive(value) {
 }
 document.addEventListener('mousemove', (e) => {
   const el = document.elementFromPoint(e.clientX, e.clientY);
-  setInteractive(!!drag || shareMode !== 'idle' || (!!el && (el.id === 'char' || !!el.closest('#bubble'))));
+  setInteractive(!!drag || shareMode !== 'idle' || (!!el && (el.id === 'char' || !!el.closest('#bubble') || !!el.closest('#ai-chat'))));
 });
 document.addEventListener('mouseleave', () => {
   if (drag || shareMode !== 'idle') return;
@@ -411,6 +411,7 @@ document.addEventListener('drop', (event) => {
 
 document.addEventListener('keydown', (event) => {
   if (event.key === 'Escape' && shareMode !== 'idle') { event.preventDefault(); closeShare(); }
+  else if (event.key === 'Escape' && aiOpen) { event.preventDefault(); closeAIChat(); }
 });
 document.addEventListener('pointerdown', (event) => {
   if (shareMode !== 'idle' && !bubble.contains(event.target)) closeShare();
@@ -470,7 +471,7 @@ function finishCharacterDrag() {
   document.body.classList.remove('lifted', 'dragging');
   setState(currentState);
   if (moved) api.dragEnd();
-  else api.clickCharacter();
+  else handleCharacterClick();
   setInteractive(false);
 }
 img.addEventListener('pointerup', finishCharacterDrag);
@@ -501,3 +502,93 @@ document.getElementById('btn-snooze').addEventListener('click', () => {
 
 setState('idle');
 api.getSettings().then(applySettings);
+
+
+// ---------- BalBul Chat: klik 1x = Dashboard, klik 2x = kolom chat ----------
+// Klik pertama ditahan sebentar; kalau ada klik kedua, yang dibuka kolom chat (Dashboard tidak dibuka).
+const DOUBLE_CLICK_MS = 250;
+const aiChat = document.getElementById('ai-chat');
+const aiLog = document.getElementById('ai-log');
+const aiForm = document.getElementById('ai-form');
+const aiInput = document.getElementById('ai-input');
+const aiSend = document.getElementById('ai-send');
+const aiAsk = document.getElementById('ai-ask');
+let clickTimer = null;
+let aiOpen = false;
+let aiWaiting = false;
+
+function handleCharacterClick() {
+  if (clickTimer) {
+    clearTimeout(clickTimer);
+    clickTimer = null;
+    toggleAIChat();
+    return;
+  }
+  clickTimer = setTimeout(() => {
+    clickTimer = null;
+    api.clickCharacter();
+  }, DOUBLE_CLICK_MS);
+}
+
+function toggleAIChat() {
+  if (aiOpen) closeAIChat();
+  else openAIChat();
+}
+
+function openAIChat() {
+  if (shareMode !== 'idle') return; // jangan menimpa QR Share yang sedang tampil
+  if (!incomingChat) hideBubble();
+  aiOpen = true;
+  document.body.classList.add('ai-open');
+  aiChat.classList.remove('hidden');
+  aiAsk.classList.remove('hidden');
+  setInteractive(true);
+  setTimeout(() => aiInput.focus(), 30);
+  aiLog.scrollTop = aiLog.scrollHeight;
+}
+
+function closeAIChat() {
+  aiOpen = false;
+  document.body.classList.remove('ai-open');
+  aiChat.classList.add('hidden');
+  if (!aiWaiting) aiAsk.classList.add('hidden');
+  aiInput.blur();
+  setInteractive(false);
+}
+
+function addAIMessage(role, text, extra) {
+  const el = document.createElement('div');
+  el.className = `ai-msg ${role}${extra ? ' ' + extra : ''}`;
+  el.textContent = text;
+  aiLog.append(el);
+  while (aiLog.children.length > 30) aiLog.firstElementChild.remove();
+  aiLog.scrollTop = aiLog.scrollHeight;
+  return el;
+}
+
+function setAIWaiting(value) {
+  aiWaiting = value;
+  aiSend.disabled = value;
+  aiAsk.textContent = value ? '…' : '?';
+  aiAsk.classList.toggle('busy', value);
+  if (!value && !aiOpen) aiAsk.classList.add('hidden');
+}
+
+aiForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const message = aiInput.value.trim();
+  if (!message || aiWaiting) return;
+  aiInput.value = '';
+  addAIMessage('user', message);
+  const thinking = addAIMessage('assistant', 'BalBul lagi mikir…', 'thinking');
+  setAIWaiting(true);
+  let result;
+  try { result = await api.askBalbul(message); }
+  catch (_) { result = { error: 'Balasan gagal dimuat. Coba lagi ya.' }; }
+  thinking.remove();
+  if (result?.reply) addAIMessage('assistant', result.reply);
+  else addAIMessage('assistant', result?.error || 'Balasan gagal dimuat. Coba lagi ya.', 'error');
+  setAIWaiting(false);
+  if (aiOpen) aiInput.focus();
+});
+document.getElementById('ai-close').addEventListener('click', closeAIChat);
