@@ -470,9 +470,14 @@ function finishCharacterDrag() {
   drag = null;
   document.body.classList.remove('lifted', 'dragging');
   setState(currentState);
-  if (moved) api.dragEnd();
-  else handleCharacterClick();
-  setInteractive(false);
+  if (moved) {
+    api.dragEnd();
+    setInteractive(false);
+  } else {
+    // Kursor masih di atas robot: tetap tangkap klik supaya klik kedua (double-click)
+    // tidak tembus ke desktop. mousemove/mouseleave yang mematikannya saat kursor pergi.
+    handleCharacterClick();
+  }
 }
 img.addEventListener('pointerup', finishCharacterDrag);
 img.addEventListener('pointercancel', finishCharacterDrag);
