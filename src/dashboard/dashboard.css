@@ -377,3 +377,8 @@ body:not(.authenticated) #sidebar { display: none; }
 .balbul-ai-form textarea { width:100%; resize:vertical; min-height:48px; max-height:160px; padding:12px; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:10px; font:inherit; }
 .balbul-ai-form button { min-width:90px; min-height:44px; }
 .balbul-ai-note { margin:0; }
+
+/* Update aplikasi di Pengaturan */
+.update-ctl { display:flex; align-items:center; gap:10px; flex-wrap:wrap; justify-content:flex-end; }
+.update-status { color:var(--muted); font-size:12px; }
+.update-status.error { color:#f87171; }

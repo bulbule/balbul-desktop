@@ -276,6 +276,54 @@ function settingRow(name, hint, control) {
     h('div', { class: 'ctl' }, control));
 }
 
+let updateState = null;
+function updateStatusText(u) {
+  if (!u) return 'Memuat status update…';
+  switch (u.status) {
+    case 'checking': return 'Sedang cek versi terbaru…';
+    case 'latest': return 'Sudah versi terbaru 🎉';
+    case 'downloading': return `Mengunduh versi ${u.latest || 'baru'}… ${u.percent || 0}%`;
+    case 'downloaded': return `Versi ${u.latest || 'baru'} siap dipasang.`;
+    case 'error': return u.message || 'Gagal cek update.';
+    case 'dev': return u.message || 'Cek update hanya tersedia di aplikasi hasil install (.exe).';
+    default: return 'Tekan "Cek update" untuk mencari versi terbaru.';
+  }
+}
+function updateControl() {
+  const u = updateState;
+  const busy = u?.status === 'checking' || u?.status === 'downloading';
+  const ready = u?.status === 'downloaded';
+  const status = h('span', { class: 'update-status' + (u?.status === 'error' ? ' error' : ''), 'aria-live': 'polite' }, updateStatusText(u));
+  const button = ready
+    ? h('button', { class: 'cloud-btn', type: 'button', onclick: async (e) => {
+        e.target.disabled = true; e.target.textContent = 'Memulai ulang…';
+        const ok = await api.installUpdate();
+        if (!ok) { e.target.disabled = false; e.target.textContent = 'Pasang & mulai ulang'; }
+      } }, 'Pasang & mulai ulang')
+    : h('button', { class: 'icon-btn', type: 'button', disabled: busy || u?.status === 'dev', onclick: () => {
+        updateState = { ...(updateState || {}), status: 'checking' };
+        refreshUpdateRow();
+        api.checkForUpdate().then((state) => { if (state) { updateState = state; refreshUpdateRow(); } });
+      } }, busy ? 'Mengecek…' : 'Cek update');
+  return h('div', { id: 'update-ctl', class: 'update-ctl' }, status, button);
+}
+function refreshUpdateRow() {
+  const el = document.getElementById('update-ctl');
+  if (el) el.replaceWith(updateControl());
+}
+function updateRow() {
+  const version = updateState?.current ? `Versi terpasang: ${updateState.current}` : 'Versi terpasang: –';
+  return settingRow('Update aplikasi', `${version}. balBul juga cek update otomatis tiap 6 jam.`, updateControl());
+}
+api.on('update:state', (state) => {
+  updateState = state;
+  if (view !== 'settings') return;
+  // Perbarui teks versi + tombol tanpa render ulang seluruh halaman.
+  const row = document.getElementById('update-ctl')?.closest('.setting');
+  if (row) row.replaceWith(updateRow()); else refreshUpdateRow();
+});
+api.getUpdateState?.().then((state) => { updateState = state; if (view === 'settings') renderSettingsView(); }).catch(() => {});
+
 function renderSettingsView() {
   const s = settings;
   const sizeVal = h('span', {}, `${s.size}px`);
@@ -324,7 +372,8 @@ function renderSettingsView() {
     settingRow('Suara notifikasi', null, check('sound')),
     settingRow('Kata semangat', 'balBul sesekali menyemangati kalau masih ada tugas.', encourage),
     settingRow('Jam tidur balBul', 'Saat jam ini balBul tidur (pengingat tetap bunyi).', [time('quietStart'), '–', time('quietEnd')]),
-    settingRow('Jalan otomatis saat Windows nyala', 'Hanya berfungsi di versi .exe hasil build (npm run dist).', check('autoStart')));
+    settingRow('Jalan otomatis saat Windows nyala', 'Hanya berfungsi di versi .exe hasil build (npm run dist).', check('autoStart')),
+    updateRow());
 }
 
 function render() {
