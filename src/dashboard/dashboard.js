@@ -663,13 +663,27 @@ function renderBalbulAIView(){
   );
   transcript.scrollTop=transcript.scrollHeight;
 }
+// Riwayat dipangkas agar selalu lolos batas fungsi balbul-chat:
+// maks 10 pesan, tiap pesan maks 4000 karakter, total (termasuk pesan baru) maks 12000.
+function buildBalbulAIHistory(messageLength){
+  const picked=[];let total=messageLength;
+  for(let i=aiMessages.length-1;i>=0&&picked.length<10;i--){
+    const item=aiMessages[i];
+    const content=String(item.content||'').trim().slice(0,4000);
+    if(!content||(item.role!=='user'&&item.role!=='assistant'))continue;
+    if(total+content.length>12000)break;
+    total+=content.length;
+    picked.unshift({role:item.role,content});
+  }
+  return picked;
+}
 async function sendBalbulAI(event){
   event.preventDefault();
   const input=$('#balbul-ai-input');
   const message=input?.value.trim();
   if(!message||aiBusy)return;
   if(!cloud||!cloudUser){aiError='Masuk ke akun BalBul untuk memakai chat AI.';renderBalbulAIView();return;}
-  const history=aiMessages.slice(-10).map(item=>({role:item.role,content:item.content}));
+  const history=buildBalbulAIHistory(message.length);
   aiMessages.push({role:'user',content:message});
   aiBusy=true;aiError='';
   renderBalbulAIView();
@@ -678,11 +692,18 @@ async function sendBalbulAI(event){
     if(sessionError)throw sessionError;
     if(!sessionData.session?.access_token)throw new Error('Sesi akun berakhir. Silakan masuk ulang.');
     const {data,error}=await cloud.functions.invoke('balbul-chat',{body:{message,history}});
-    if(error)throw error;
+    if(error){
+      let serverMessage='';
+      try{const body=await error.context?.json?.();serverMessage=body?.error||'';}catch{}
+      const status=error?.context?.status;
+      if(status===401)throw new Error('Sesi akun berakhir. Silakan masuk ulang.');
+      if(status===502||status===503)throw new Error('BalBul lagi susah dihubungi. Coba lagi sebentar ya.');
+      throw new Error(serverMessage||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.');
+    }
     if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
     aiMessages.push({role:'assistant',content:data.reply.trim()});
   }catch(error){
-    aiError=error?.context?.status===401?'Sesi akun berakhir. Silakan masuk ulang.':(error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.');
+    aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';
   }finally{
     aiBusy=false;renderBalbulAIView();$('#balbul-ai-input')?.focus();
   }
