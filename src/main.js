@@ -586,12 +586,12 @@ function showDashboard({ silent = false } = {}) {
     return;
   }
   dashWin = new BrowserWindow({
-    width: 940,
-    height: 640,
-    minWidth: 760,
-    minHeight: 520,
+    width: 1280,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
     title: 'balBul',
-    backgroundColor: '#08161f',
+    backgroundColor: '#f6f8f8',
     autoHideMenuBar: true,
     show: false,
     icon: sprite('idle'),

@@ -20,7 +20,7 @@ let cloud = null, cloudUser = null, cloudProfile = null;
 let friendRows = [], incomingRequests = [], conversations = [], activeConversation = null, conversationMembers = [];
 let pendingShareLink = null;
 let aiMessages = [], aiBusy = false, aiError = '';
-window.addEventListener('balbul-auth-signed-out', () => { aiMessages = []; aiBusy = false; aiError = ''; });
+window.addEventListener('balbul-auth-signed-out', () => { aiMessages = []; aiBusy = false; aiError = ''; renderAISide(); });
 let receiveShare = null, receivedFiles = [];
 let sharedTasks = [], taskMembersById = {};
 const openingDirectIds = new Set();
@@ -170,58 +170,83 @@ function whenLabel(t) {
 }
 
 function taskRow(t) {
-  return h('div', { class: `task ${t.status}` },
-    h('input', { type: 'checkbox', checked: t.status === 'done', onchange: () => api.toggleTask(t.id) }),
+  const meta = [isReminder(t) ? 'Pengingat' : 'Tugas', t.description || null].filter(Boolean).join(' · ');
+  return h('div', { class: `task ${t.status}${isReminder(t) ? ' is-reminder' : ''}` },
+    h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': 'Tandai selesai', onchange: () => api.toggleTask(t.id) }),
     h('div', { class: 'body' },
       h('div', { class: 'title' }, t.title),
-      t.description ? h('div', { class: 'desc' }, t.description) : null),
-    isReminder(t) ? h('span', { class: 'kind' }, 'Pengingat') : null,
+      h('div', { class: 'desc' }, meta)),
     h('span', { class: `chip ${t.priority}` }, PRIORITY_LABEL[t.priority]),
     whenLabel(t),
-    h('button', { class: 'icon-btn', type: 'button', onclick: () => openForm(t) }, 'Edit'),
-    h('button', {
-      class: 'icon-btn del',
-      type: 'button',
-      onclick: () => { if (confirm(`Hapus "${t.title}"?`)) api.deleteTask(t.id); },
-    }, 'Hapus'));
+    h('div', { class: 'row-actions' },
+      h('button', { class: 'icon-btn', type: 'button', title: 'Edit', onclick: () => openForm(t) }, 'Edit'),
+      h('button', {
+        class: 'icon-btn del',
+        type: 'button',
+        title: 'Hapus',
+        onclick: () => { if (confirm(`Hapus "${t.title}"?`)) api.deleteTask(t.id); },
+      }, 'Hapus')));
+}
+
+function greetingWord(now) {
+  const hr = now.getHours();
+  return hr < 11 ? 'pagi' : hr < 15 ? 'siang' : hr < 18 ? 'sore' : 'malam';
+}
+function statItem(icon, value, label) {
+  return h('div', { class: 'stat' }, h('span', { class: 'stat-ic', 'aria-hidden': 'true' }, icon),
+    h('div', {}, h('b', {}, String(value)), h('small', {}, label)));
 }
 
 function renderTasksView() {
   const now = new Date();
-  let list;
-  let title;
-  let subtitle = null;
-
+  let list, title, subtitle;
   if (view === 'today') {
     list = tasks.filter(isToday);
-    title = 'Tugas Hari Ini';
-    subtitle = now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+    title = 'Hari ini';
+    subtitle = 'Tugas utama yang sebaiknya kamu selesaikan hari ini.';
   } else if (view === 'done') {
     list = tasks.filter((t) => t.status === 'done');
     title = 'Selesai';
+    subtitle = 'Semua yang sudah kamu tuntaskan. Mantap! 🎉';
   } else {
     list = tasks;
-    title = 'Semua Tugas';
+    title = 'Semua tugas';
+    subtitle = 'To-do dan pengingat kamu, diurutkan dari yang paling dekat.';
   }
 
-  const countable = list.filter((t) => !isReminder(t)); // pengingat tidak masuk progress
+  const todays = tasks.filter(isToday);
+  const countable = todays.filter((t) => !isReminder(t));
   const done = countable.filter((t) => t.status === 'done').length;
-  const head = h('div', { class: 'head' },
-    h('div', {}, h('h1', {}, title), subtitle ? h('div', { class: 'date' }, subtitle) : null),
-    view === 'done' ? null : ring(done, countable.length));
+  const activeReminders = tasks.filter((t) => isReminder(t) && t.status !== 'done').length;
+  const name = String(cloudProfile?.display_name || '').trim().split(/\s+/)[0];
+  const pending = countable.length - done;
+
+  const hero = h('header', { class: 'hero' },
+    h('h1', {}, `Selamat ${greetingWord(now)}${name ? ', ' + name : ''} 👋`),
+    h('div', { class: 'date' }, now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })),
+    h('p', { class: 'lead' }, pending > 0
+      ? `Ada ${pending} tugas yang menunggu hari ini. Ayo selesaikan bersama balBul!`
+      : countable.length ? 'Semua tugas hari ini beres. Keren! ✨' : 'Belum ada tugas hari ini. Tambah sendiri, atau minta balBul di panel kanan.'));
+
+  const stats = h('div', { class: 'stats' },
+    statItem('📅', countable.length, 'tugas hari ini'),
+    statItem('✅', done, 'selesai'),
+    statItem('⏰', activeReminders, 'pengingat aktif'));
+
+  const section = h('div', { class: 'section-head' },
+    h('div', {}, h('h2', {}, title), h('p', {}, subtitle)),
+    view === 'done' ? null : h('div', { class: 'section-actions' },
+      h('button', { class: 'soft-btn', type: 'button', onclick: () => openForm(null, 'task') }, '+ Tambah tugas'),
+      h('button', { class: 'soft-btn ghost', type: 'button', onclick: () => openForm(null, 'reminder') }, '+ Pengingat')));
 
   const rows = sortTasks(list).map(taskRow);
   const body = rows.length
     ? h('div', { class: 'list' }, rows)
-    : h('div', { class: 'empty' }, view === 'done' ? 'Belum ada tugas yang selesai.' : 'Belum ada tugas atau pengingat. Klik tombol tambah di bawah.');
+    : h('div', { class: 'empty' }, view === 'done' ? 'Belum ada tugas yang selesai.' : 'Belum ada tugas atau pengingat. Klik "Tambah tugas" atau minta balBul.');
 
-  const main = $('#main');
-  main.replaceChildren(head, body,
-    h('div', { class: 'add-row' },
-      h('button', { class: 'add-btn', type: 'button', onclick: () => openForm(null, 'task') }, '+  Tambah Tugas'),
-      h('button', { class: 'add-btn alt', type: 'button', onclick: () => openForm(null, 'reminder') }, '+  Tambah Pengingat')));
+  $('#main').replaceChildren(hero, stats, section, body);
 
-  const allDone = view === 'today' && countable.length > 0 && done === countable.length;
+  const allDone = countable.length > 0 && done === countable.length;
   setSprite($('#side-sprite'), allDone ? 'proud' : 'idle');
 }
 
@@ -384,7 +409,6 @@ function render() {
   else if (view === 'friends') renderFriendsView();
   else if (view === 'shared') renderSharedTasksView();
   else if (view === 'chat') renderChatView();
-  else if (view === 'ai') renderBalbulAIView();
   else if (view === 'receive') renderReceiveView();
   else renderTasksView();
   updateChatNavDot();
@@ -500,7 +524,7 @@ $('#nav').addEventListener('click', (e) => {
 api.on('tasks-changed', (list) => {
   const before = tasks;
   tasks = list;
-  if (view !== 'settings' && view !== 'chat' && view !== 'ai') render();
+  if (view !== 'settings' && view !== 'chat') render();
   if (accountTaskSyncReady && !applyingCloudTasks) scheduleAccountTaskSync(before, list);
 });
 api.on('settings-changed', (s) => {
@@ -510,7 +534,7 @@ api.on('settings-changed', (s) => {
 });
 
 // perbarui label "Telat" tiap 30 detik
-setInterval(() => { if (view !== 'settings' && view !== 'chat' && view !== 'ai' && !dlg.open) render(); }, 30000);
+setInterval(() => { if (view !== 'settings' && view !== 'chat' && !dlg.open) render(); }, 30000);
 
 
 function cloudNotice(message, isError = false) {
@@ -693,25 +717,41 @@ function renderChatView(){
   if(activeConversation){startChatRealtime(activeConversation.id);loadCloudMessages(activeConversation.id);}
   updateSoundButton();
 }
-function renderBalbulAIView(){
-  const messageNodes=aiMessages.length?aiMessages.map(message=>h('article',{class:'balbul-ai-message '+message.role},
-    h('strong',{class:'balbul-ai-role'},message.role==='user'?'Kamu':'BalBul'),
-    h('div',{class:'balbul-ai-content'},message.content))):[
-      h('div',{class:'balbul-ai-welcome'},h('strong',{},'Hai, aku BalBul!'),h('span',{},'Tulis pertanyaan di bawah untuk mulai ngobrol.'))
-    ];
-  if(aiBusy)messageNodes.push(h('div',{class:'balbul-ai-thinking','aria-live':'polite'},'BalBul sedang berpikir…'));
-  const transcript=h('div',{id:'balbul-ai-messages',class:'balbul-ai-messages','aria-live':'polite'},messageNodes);
-  const form=h('form',{class:'balbul-ai-form',onsubmit:sendBalbulAI},
-    h('textarea',{id:'balbul-ai-input',rows:'2',maxlength:'4000',placeholder:'Tulis pesan untuk BalBul…',autocomplete:'off',disabled:aiBusy}),
-    h('button',{class:'cloud-btn',type:'submit',disabled:aiBusy||!cloudUser},aiBusy?'Berpikir…':'Kirim'));
-  $('#main').replaceChildren(
-    h('div',{class:'head'},h('div',{},h('h1',{},'Tanya BalBul'),h('div',{class:'date'},'Asisten AI BalBul siap membantu.'))),
-    h('div',{id:'balbul-ai-notice',class:'cloud-notice'+(aiError?' error':''),'aria-live':'polite'},aiError),
-    h('section',{class:'balbul-ai-panel'},transcript,form,
-      h('p',{class:'balbul-ai-note'},'Balasan AI terpisah dari chat teman dan tidak disimpan setelah aplikasi ditutup.'))
-  );
-  transcript.scrollTop=transcript.scrollHeight;
+// ---------- Panel kanan "Tanya balBul": selalu tampil di semua halaman ----------
+function plainAIText(text){return String(text||'').replace(/\*\*(.+?)\*\*/gs,'$1').replace(/__(.+?)__/gs,'$1').replace(/^#{1,6}\s+/gm,'').trim();}
+function renderAISide(){
+  const box=$('#ai-side-messages');if(!box)return;
+  const nodes=aiMessages.length?aiMessages.map(m=>h('div',{class:'ai-bubble '+m.role},m.role==='assistant'?plainAIText(m.content):m.content)):[
+    h('div',{class:'ai-bubble assistant'},'Hai, aku balBul! 👋 Mau tanya apa? Aku juga bisa bikinin to-do atau reminder, misalnya:'),
+    h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Ingatkan aku minum air setiap hari jam 10 pagi')},'💧 Ingatkan minum air tiap hari jam 10'),
+    h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Tambahin to-do: bikin postingan Tahun Baru, deadline 25 Desember')},'📝 To-do postingan Tahun Baru'),
+    h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Rekomendasi menu makan siang dong')},'🍜 Rekomendasi makan siang')];
+  if(aiBusy)nodes.push(h('div',{class:'ai-bubble assistant thinking'},'balBul lagi mikir…'));
+  box.replaceChildren(...nodes);
+  box.scrollTop=box.scrollHeight;
+  const err=$('#ai-side-error');if(err)err.textContent=aiError;
+  const send=$('#ai-side-send');if(send)send.disabled=aiBusy;
 }
+function fillAISide(text){const input=$('#ai-side-input');if(!input)return;input.value=text;autoSizeAIInput();input.focus();}
+function autoSizeAIInput(){const input=$('#ai-side-input');if(!input)return;input.style.height='auto';input.style.height=Math.min(input.scrollHeight,140)+'px';}
+async function sendAISide(event){
+  event?.preventDefault();
+  const input=$('#ai-side-input');
+  const message=input?.value.trim();
+  if(!message||aiBusy)return;
+  if(!cloud||!cloudUser){aiError='Masuk ke akun balBul dulu untuk ngobrol.';renderAISide();return;}
+  input.value='';autoSizeAIInput();
+  try{await askBalbulCloud(message);}
+  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderAISide();}
+  finally{input.focus();}
+}
+$('#ai-side-form')?.addEventListener('submit',sendAISide);
+$('#ai-side-input')?.addEventListener('input',autoSizeAIInput);
+$('#ai-side-input')?.addEventListener('keydown',(e)=>{
+  // Enter = kirim, Shift+Enter = baris baru (abaikan saat sedang mengetik huruf IME)
+  if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();sendAISide();}
+});
+renderAISide();
 // Riwayat dipangkas agar selalu lolos batas fungsi balbul-chat:
 // maks 10 pesan, tiap pesan maks 4000 karakter, total (termasuk pesan baru) maks 12000.
 function buildBalbulAIHistory(messageLength){
@@ -734,12 +774,12 @@ async function askBalbulCloud(message){
   const history=buildBalbulAIHistory(message.length);
   aiMessages.push({role:'user',content:message});
   aiBusy=true;aiError='';
-  if(view==='ai')renderBalbulAIView();
+  renderAISide();
   try{
     const {data:sessionData,error:sessionError}=await cloud.auth.getSession();
     if(sessionError)throw sessionError;
     if(!sessionData.session?.access_token)throw new Error('Sesi akun berakhir. Silakan masuk ulang.');
-    const {data,error}=await cloud.functions.invoke('balbul-chat',{body:{message,history}});
+    const {data,error}=await cloud.functions.invoke('balbul-chat',{body:{message,history,tz_offset_minutes:new Date().getTimezoneOffset(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||''}});
     if(error){
       let serverMessage='';
       try{const body=await error.context?.json?.();serverMessage=body?.error||'';}catch{}
@@ -749,23 +789,15 @@ async function askBalbulCloud(message){
       throw new Error(serverMessage||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.');
     }
     if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
-    const reply=data.reply.trim();
+    const reply=plainAIText(data.reply);
     aiMessages.push({role:'assistant',content:reply});
+    // Tugas/reminder baru disimpan server ke Supabase; tarik sekarang supaya langsung muncul.
+    if(Array.isArray(data.created)&&data.created.length&&accountTaskSyncReady)syncAccountTasks().catch(console.error);
     return reply;
   }finally{
     aiBusy=false;
-    if(view==='ai')renderBalbulAIView();
+    renderAISide();
   }
-}
-async function sendBalbulAI(event){
-  event.preventDefault();
-  const input=$('#balbul-ai-input');
-  const message=input?.value.trim();
-  if(!message||aiBusy)return;
-  if(!cloud||!cloudUser){aiError='Masuk ke akun BalBul untuk memakai chat AI.';renderBalbulAIView();return;}
-  try{await askBalbulCloud(message);}
-  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderBalbulAIView();}
-  finally{$('#balbul-ai-input')?.focus();}
 }
 api.on('ai:request',async({id,message})=>{
   try{api.respondBalbul({id,reply:await askBalbulCloud(String(message||'').trim())});}

@@ -509,8 +509,8 @@ setState('idle');
 api.getSettings().then(applySettings);
 
 
-// ---------- BalBul Chat: klik 1x = Dashboard, klik 2x = kolom chat ----------
-// Klik pertama ditahan sebentar; kalau ada klik kedua, yang dibuka kolom chat (Dashboard tidak dibuka).
+// ---------- BalBul Chat: klik 1x = kolom chat, klik 2x = buka Dashboard ----------
+// Klik pertama ditahan sebentar; kalau ada klik kedua, yang dibuka Dashboard (chat tidak dibuka).
 const DOUBLE_CLICK_MS = 250;
 const aiChat = document.getElementById('ai-chat');
 const aiLog = document.getElementById('ai-log');
@@ -526,12 +526,13 @@ function handleCharacterClick() {
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
-    toggleAIChat();
+    if (aiOpen) closeAIChat();
+    api.clickCharacter();
     return;
   }
   clickTimer = setTimeout(() => {
     clickTimer = null;
-    api.clickCharacter();
+    toggleAIChat();
   }, DOUBLE_CLICK_MS);
 }
 
@@ -559,6 +560,10 @@ function closeAIChat() {
   if (!aiWaiting) aiAsk.classList.add('hidden');
   aiInput.blur();
   setInteractive(false);
+}
+
+function plainAIText(text) {
+  return String(text || '').replace(/\*\*(.+?)\*\*/gs, '$1').replace(/__(.+?)__/gs, '$1').replace(/^#{1,6}\s+/gm, '').trim();
 }
 
 function addAIMessage(role, text, extra) {
@@ -591,7 +596,7 @@ aiForm.addEventListener('submit', async (event) => {
   try { result = await api.askBalbul(message); }
   catch (_) { result = { error: 'Balasan gagal dimuat. Coba lagi ya.' }; }
   thinking.remove();
-  if (result?.reply) addAIMessage('assistant', result.reply);
+  if (result?.reply) addAIMessage('assistant', plainAIText(result.reply));
   else addAIMessage('assistant', result?.error || 'Balasan gagal dimuat. Coba lagi ya.', 'error');
   setAIWaiting(false);
   if (aiOpen) aiInput.focus();
