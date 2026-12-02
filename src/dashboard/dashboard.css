@@ -360,3 +360,20 @@ body:not(.authenticated) #sidebar { display: none; }
 .message-send-state.sent { color:#22c55e; }
 .message-send-state.read { color:#0f766e; font-weight:800; }
 .message-send-state.failed { color:#f87171; text-decoration:underline; cursor:pointer; }
+
+
+/* BalBul AI chat */
+.balbul-ai-panel { display:flex; flex-direction:column; gap:12px; height:calc(100% - 72px); min-height:400px; padding:14px; background:var(--panel); border:1px solid var(--line); border-radius:14px; }
+.balbul-ai-messages { flex:1; min-height:0; display:flex; flex-direction:column; gap:10px; padding:4px; overflow-y:auto; }
+.balbul-ai-message { max-width:min(82%,720px); display:flex; flex-direction:column; gap:5px; padding:11px 13px; border:1px solid var(--line); border-radius:12px; overflow-wrap:anywhere; }
+.balbul-ai-message.assistant { align-self:flex-start; background:var(--panel-2); }
+.balbul-ai-message.user { align-self:flex-end; color:#05232d; background:var(--accent); border-color:transparent; }
+.balbul-ai-role { font-size:11px; opacity:.75; }
+.balbul-ai-content { white-space:pre-wrap; line-height:1.5; }
+.balbul-ai-welcome { align-self:flex-start; display:flex; flex-direction:column; gap:5px; padding:12px 14px; color:var(--text); background:var(--panel-2); border:1px solid var(--line); border-radius:12px; }
+.balbul-ai-welcome span,.balbul-ai-note { color:var(--muted); font-size:12px; }
+.balbul-ai-thinking { align-self:flex-start; color:var(--muted); padding:8px 10px; }
+.balbul-ai-form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:end; }
+.balbul-ai-form textarea { width:100%; resize:vertical; min-height:48px; max-height:160px; padding:12px; color:var(--text); background:var(--bg); border:1px solid var(--line); border-radius:10px; font:inherit; }
+.balbul-ai-form button { min-width:90px; min-height:44px; }
+.balbul-ai-note { margin:0; }
