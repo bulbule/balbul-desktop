@@ -19,6 +19,8 @@ let editingId = null;
 let cloud = null, cloudUser = null, cloudProfile = null;
 let friendRows = [], incomingRequests = [], conversations = [], activeConversation = null, conversationMembers = [];
 let pendingShareLink = null;
+let aiMessages = [], aiBusy = false, aiError = '';
+window.addEventListener('balbul-auth-signed-out', () => { aiMessages = []; aiBusy = false; aiError = ''; });
 let receiveShare = null, receivedFiles = [];
 let sharedTasks = [], taskMembersById = {};
 const openingDirectIds = new Set();
@@ -333,6 +335,7 @@ function render() {
   else if (view === 'friends') renderFriendsView();
   else if (view === 'shared') renderSharedTasksView();
   else if (view === 'chat') renderChatView();
+  else if (view === 'ai') renderBalbulAIView();
   else if (view === 'receive') renderReceiveView();
   else renderTasksView();
   updateChatNavDot();
@@ -448,7 +451,7 @@ $('#nav').addEventListener('click', (e) => {
 api.on('tasks-changed', (list) => {
   const before = tasks;
   tasks = list;
-  if (view !== 'settings' && view !== 'chat') render();
+  if (view !== 'settings' && view !== 'chat' && view !== 'ai') render();
   if (accountTaskSyncReady && !applyingCloudTasks) scheduleAccountTaskSync(before, list);
 });
 api.on('settings-changed', (s) => {
@@ -458,7 +461,7 @@ api.on('settings-changed', (s) => {
 });
 
 // perbarui label "Telat" tiap 30 detik
-setInterval(() => { if (view !== 'settings' && view !== 'chat' && !dlg.open) render(); }, 30000);
+setInterval(() => { if (view !== 'settings' && view !== 'chat' && view !== 'ai' && !dlg.open) render(); }, 30000);
 
 
 function cloudNotice(message, isError = false) {
@@ -640,6 +643,49 @@ function renderChatView(){
   restoreChatUi(oldUi);
   if(activeConversation){startChatRealtime(activeConversation.id);loadCloudMessages(activeConversation.id);}
   updateSoundButton();
+}
+function renderBalbulAIView(){
+  const messageNodes=aiMessages.length?aiMessages.map(message=>h('article',{class:'balbul-ai-message '+message.role},
+    h('strong',{class:'balbul-ai-role'},message.role==='user'?'Kamu':'BalBul'),
+    h('div',{class:'balbul-ai-content'},message.content))):[
+      h('div',{class:'balbul-ai-welcome'},h('strong',{},'Hai, aku BalBul!'),h('span',{},'Tulis pertanyaan di bawah untuk mulai ngobrol.'))
+    ];
+  if(aiBusy)messageNodes.push(h('div',{class:'balbul-ai-thinking','aria-live':'polite'},'BalBul sedang berpikir…'));
+  const transcript=h('div',{id:'balbul-ai-messages',class:'balbul-ai-messages','aria-live':'polite'},messageNodes);
+  const form=h('form',{class:'balbul-ai-form',onsubmit:sendBalbulAI},
+    h('textarea',{id:'balbul-ai-input',rows:'2',maxlength:'4000',placeholder:'Tulis pesan untuk BalBul…',autocomplete:'off',disabled:aiBusy}),
+    h('button',{class:'cloud-btn',type:'submit',disabled:aiBusy||!cloudUser},aiBusy?'Berpikir…':'Kirim'));
+  $('#main').replaceChildren(
+    h('div',{class:'head'},h('div',{},h('h1',{},'Tanya BalBul'),h('div',{class:'date'},'Asisten AI BalBul siap membantu.'))),
+    h('div',{id:'balbul-ai-notice',class:'cloud-notice'+(aiError?' error':''),'aria-live':'polite'},aiError),
+    h('section',{class:'balbul-ai-panel'},transcript,form,
+      h('p',{class:'balbul-ai-note'},'Balasan AI terpisah dari chat teman dan tidak disimpan setelah aplikasi ditutup.'))
+  );
+  transcript.scrollTop=transcript.scrollHeight;
+}
+async function sendBalbulAI(event){
+  event.preventDefault();
+  const input=$('#balbul-ai-input');
+  const message=input?.value.trim();
+  if(!message||aiBusy)return;
+  if(!cloud||!cloudUser){aiError='Masuk ke akun BalBul untuk memakai chat AI.';renderBalbulAIView();return;}
+  const history=aiMessages.slice(-10).map(item=>({role:item.role,content:item.content}));
+  aiMessages.push({role:'user',content:message});
+  aiBusy=true;aiError='';
+  renderBalbulAIView();
+  try{
+    const {data:sessionData,error:sessionError}=await cloud.auth.getSession();
+    if(sessionError)throw sessionError;
+    if(!sessionData.session?.access_token)throw new Error('Sesi akun berakhir. Silakan masuk ulang.');
+    const {data,error}=await cloud.functions.invoke('balbul-chat',{body:{message,history}});
+    if(error)throw error;
+    if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
+    aiMessages.push({role:'assistant',content:data.reply.trim()});
+  }catch(error){
+    aiError=error?.context?.status===401?'Sesi akun berakhir. Silakan masuk ulang.':(error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.');
+  }finally{
+    aiBusy=false;renderBalbulAIView();$('#balbul-ai-input')?.focus();
+  }
 }
 async function openDirectChat(person,button){
   if(openingDirectIds.has(person.id))return;
