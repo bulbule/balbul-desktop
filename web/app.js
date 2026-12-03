@@ -393,7 +393,7 @@ function openChatRoomUi(){if(!phoneChat())return;$('#chatPanel').classList.add('
 function closeChatRoomUi(){$('#chatPanel').classList.remove('chat-open');document.body.classList.remove('chat-open');}
 $('#chatBack')?.addEventListener('click',closeChatRoomUi);
 const ICON_COPY=$('#copyCode')?.innerHTML||'';
-function hubPanel(name){closeChatRoomUi();if(name==='profile')refreshPushUi();for(const [k,s] of Object.entries({tasks:'#tasksPanel',chats:'#chatPanel',friends:'#friendsPanel',profile:'#profilePanel'}))$(s).classList.toggle('hidden',k!==name);document.querySelectorAll('.nav[data-panel]').forEach(b=>b.classList.toggle('active',b.dataset.panel===name));if(name==='tasks')loadHubTasks();if(name==='profile')renderHubProfile();}
+function hubPanel(name){closeChatRoomUi();if(name==='profile')refreshPushUi();for(const [k,s] of Object.entries({tasks:'#tasksPanel',ai:'#aiPanel',chats:'#chatPanel',friends:'#friendsPanel',profile:'#profilePanel'}))$(s).classList.toggle('hidden',k!==name);document.querySelectorAll('.nav[data-panel]').forEach(b=>b.classList.toggle('active',b.dataset.panel===name));if(name==='tasks')loadHubTasks();if(name==='profile')renderHubProfile();if(name==='ai')openAIPanel();}
 document.querySelectorAll('.nav[data-panel]').forEach(b=>b.addEventListener('click',()=>hubPanel(b.dataset.panel)));
 function renderHubProfile(){if(!profile)return;const n=profile.display_name||'BalBul User';$('#profileDisplayName').textContent=n;$('#profileEmail').textContent=user.email||'';$('#profileFriendCode').textContent=profile.friend_code||'';const largeAvatar=$('#profileAvatarLarge');largeAvatar.textContent=n[0].toUpperCase();largeAvatar.dataset.color=profile.color||'#35e0ff';$('#profileNameInput').value=n;$('#profileUsernameInput').value=profile.username||'';requestAnimationFrame(paintAvatars);}
 $('#profileForm').addEventListener('submit',async e=>{e.preventDefault();const display_name=$('#profileNameInput').value.trim(),username=$('#profileUsernameInput').value.trim().toLowerCase()||null,msg=$('#profileMessage');if(username&&!/^[a-z0-9_]{3,24}$/.test(username)){msg.textContent='Username 3–24 karakter: huruf, angka, underscore.';return;}const {data,error}=await supabase.from('profiles').update({display_name,username}).eq('id',user.id).select().single();if(error){msg.textContent=error.code==='23505'?'Username sudah dipakai.':error.message;return;}profile=data;$('#helloName').textContent=display_name;$('#myName').textContent=display_name;$('#myAvatar').textContent=display_name[0].toUpperCase();msg.textContent='Profil diperbarui.';});
@@ -508,3 +508,49 @@ if ('serviceWorker' in navigator) {
       .catch(error => console.warn('balBul service worker:', error));
   }, { once: true });
 }
+
+
+// ---------- Tanya BalBul (AI) di web app ----------
+// Memakai Supabase Edge Function `balbul-chat` yang sama dengan desktop (sesi akun yang login).
+// Riwayat disimpan di perangkat ini saja (localStorage), maksimal 40 pesan.
+let aiMessages=[],aiBusy=false;
+const aiKey=()=>'balbul-web-ai-v1-'+(user?.id||'anon');
+function aiPlain(text){return String(text||'').replace(/\*\*(.+?)\*\*/gs,'$1').replace(/__(.+?)__/gs,'$1').replace(/^#{1,6}\s+/gm,'').trim();}
+function aiLoad(){try{const v=JSON.parse(localStorage.getItem(aiKey())||'[]');aiMessages=Array.isArray(v)?v.filter(m=>m&&typeof m.content==='string'&&['user','assistant'].includes(m.role)).slice(-40):[];}catch(_){aiMessages=[];}}
+function aiSave(){try{localStorage.setItem(aiKey(),JSON.stringify(aiMessages.slice(-40)));}catch(_){}}
+function aiRender(){
+  const log=$('#aiLog');if(!log)return;log.replaceChildren();
+  const list=aiMessages.length?aiMessages:[{role:'assistant',content:'Halo! Aku BalBul 😊 Mau dicatat apa hari ini? Contoh: "ingatkan aku meeting besok jam 9".'}];
+  for(const m of list){
+    const el=document.createElement('div');el.className='ai-msg '+m.role+(m.error?' error':'');el.textContent=m.role==='assistant'?aiPlain(m.content):m.content;
+    if(m.created){const tag=document.createElement('button');tag.type='button';tag.className='ai-created';tag.textContent='✅ '+m.created+' · Lihat';tag.onclick=()=>hubPanel('tasks');el.append(tag);}
+    log.append(el);
+  }
+  if(aiBusy){const t=document.createElement('div');t.className='ai-msg assistant thinking';t.textContent='BalBul lagi mikir…';log.append(t);}
+  $('#aiChips')?.classList.toggle('hidden',aiMessages.length>0);
+  $('#aiSend').disabled=aiBusy;
+  log.scrollTop=log.scrollHeight;
+}
+function openAIPanel(){aiLoad();aiRender();if(!phoneChat())setTimeout(()=>$('#aiInput')?.focus(),30);}
+function aiHistory(len){const picked=[];let total=len;for(let i=aiMessages.length-1;i>=0&&picked.length<10;i--){const m=aiMessages[i];if(m.error)continue;const c=String(m.content||'').trim().slice(0,4000);if(!c)continue;if(total+c.length>12000)break;total+=c.length;picked.unshift({role:m.role,content:c});}return picked;}
+async function aiSend(text){
+  const message=String(text||'').trim().slice(0,4000);if(!message||aiBusy||!user)return;
+  if(/^(hapus|bersihkan|clear|reset)\s*(semua\s*)?(chat|chattan|obrolan|percakapan|riwayat)/i.test(message)){aiMessages=[];aiSave();aiRender();return;}
+  const history=aiHistory(message.length);
+  aiMessages.push({role:'user',content:message});aiBusy=true;aiRender();
+  try{
+    const {data,error}=await supabase.functions.invoke('balbul-chat',{body:{message,history,tz_offset_minutes:new Date().getTimezoneOffset(),timezone:Intl.DateTimeFormat().resolvedOptions().timeZone||''}});
+    if(error){let msg='';try{msg=(await error.context?.json?.())?.error||'';}catch(_){}const st=error?.context?.status;throw new Error(st===401?'Sesi akun berakhir. Silakan masuk ulang.':(st===502||st===503)?'BalBul lagi susah dihubungi. Coba lagi sebentar ya.':(msg||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.'));}
+    if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
+    const created=Array.isArray(data.created)?data.created:[];
+    const rem=created.filter(c=>c.kind==='reminder').length,todo=created.length-rem;
+    const label=[rem?rem+' pengingat':'',todo?todo+' to-do':''].filter(Boolean).join(' & ');
+    aiMessages.push({role:'assistant',content:aiPlain(data.reply),...(label?{created:label+' ditambahkan'}:{})});
+    if(created.length)loadHubTasks().catch(()=>{});
+  }catch(err){aiMessages.push({role:'assistant',content:err?.message||'Balasan gagal dimuat.',error:true});}
+  finally{aiBusy=false;aiSave();aiRender();}
+}
+$('#aiForm')?.addEventListener('submit',e=>{e.preventDefault();const i=$('#aiInput');const v=i.value;i.value='';i.style.height='';aiSend(v);});
+$('#aiInput')?.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing&&!phoneChat()){e.preventDefault();$('#aiForm').requestSubmit();}});
+$('#aiInput')?.addEventListener('input',e=>{const t=e.target;t.style.height='';t.style.height=Math.min(t.scrollHeight,120)+'px';});
+document.querySelectorAll('#aiChips button').forEach(b=>b.addEventListener('click',()=>aiSend(b.dataset.q)));
