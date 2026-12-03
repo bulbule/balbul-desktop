@@ -183,16 +183,23 @@ function middleEllipsis(name, limit = 34) {
   return `${base.slice(0, left)}…${base.slice(-right)}${ext}`;
 }
 
-function showShareLoading(filePath) {
-  shareMode = 'loading'; lastSharePath = filePath; shareUrl = '';
+function shareLabel(paths) {
+  const list = Array.isArray(paths) ? paths : [paths];
+  if (list.length === 1) return list[0].split(/[\\/]/).pop() || 'File';
+  return `${list.length} file`;
+}
+
+function showShareLoading(filePaths) {
+  shareMode = 'loading'; lastSharePath = filePaths; shareUrl = '';
   clearTimeout(bubbleTimer); clearInterval(shareCountdownTimer);
   bubbleInfo = null; incomingChat = null;
   bubble.classList.add('share-bubble'); bubble.classList.remove('hidden');
   bubbleText.textContent = ''; bubbleActions.classList.add('hidden'); replyForm.classList.add('hidden');
   shareContent.classList.remove('hidden'); shareLoading.classList.remove('hidden');
   shareQr.classList.add('hidden'); shareError.classList.add('hidden'); shareFriend.classList.add('hidden'); shareCountdown.classList.add('hidden');
-  shareTitle.textContent = 'Scan me!'; shareName.textContent = middleEllipsis(filePath.split(/[\\/]/).pop() || 'File');
-  shareName.title = filePath.split(/[\\/]/).pop() || 'File'; shareSize.textContent = '';
+  const label = shareLabel(filePaths);
+  shareTitle.textContent = 'Scan me!'; shareName.textContent = middleEllipsis(label);
+  shareName.title = (Array.isArray(filePaths) ? filePaths : [filePaths]).map((p) => p.split(/[\\/]/).pop()).join('\n'); shareSize.textContent = '';
   shareWarning.classList.remove('hidden'); shareBox.classList.remove('hidden');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   setShareAnimation(reduced ? 'share-carry' : 'share-receive');
@@ -227,15 +234,19 @@ function showShareExpired() {
 
 function receiveDrop(files) {
   if (!files || !files.length) return;
-  if (files.length > 1) showBubble('Satu file dulu ya. BalBul akan kirim file pertama.', 2600);
-  const file = files[0];
-  let filePath = '';
-  try { filePath = api.getPathForFile(file); } catch (_) { /* tampilkan error aman */ }
-  if (!filePath) { showShareError('File-nya lagi dipakai app lain'); return; }
-  showShareLoading(filePath);
-  api.startShare(filePath).then((result) => {
+  const list = [...files].slice(0, 20);
+  const paths = [];
+  for (const file of list) {
+    let filePath = '';
+    try { filePath = api.getPathForFile(file); } catch (_) { /* dilewati */ }
+    if (filePath) paths.push(filePath);
+  }
+  if (!paths.length) { showShareError('File-nya lagi dipakai app lain'); return; }
+  showShareLoading(paths);
+  api.startShare(paths).then((result) => {
     if (!result?.ok && shareMode === 'loading') showShareError('Fitur share belum bisa jalan');
   }).catch(() => { if (shareMode === 'loading') showShareError('Fitur share belum bisa jalan'); });
+  if (files.length > 20) setTimeout(() => { if (shareMode !== 'idle') shareWarning.textContent = 'Maksimal 20 file sekali kirim, sisanya tidak ikut.'; }, 50);
 }
 
 function showBubble(text, ttl, taskId, kind) {
@@ -287,8 +298,12 @@ api.on('share:ready', (share) => {
   shareMode = 'ready'; shareOwner = true; shareUrl = share.url || '';
   latestShare = { sender: 'Saya', name: share.name, size: Number(share.size), url: share.url, qr: share.qr, expiresAt: Number(share.expiresAt) || Date.now()+600000 };
   shareTitle.textContent = 'Scan me!';
-  shareName.textContent = middleEllipsis(share.name || 'File'); shareName.title = share.name || 'File';
-  shareSize.textContent = formatFileSize(Number(share.size) || 0);
+  shareName.textContent = middleEllipsis(share.name || 'File');
+  const names = Array.isArray(share.files) ? share.files.map((f) => f.name) : [share.name || 'File'];
+  shareName.title = names.join('\n');
+  shareSize.textContent = names.length > 1
+    ? `${formatFileSize(Number(share.size) || 0)} · ${names.slice(0, 2).map((n) => middleEllipsis(n, 16)).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`
+    : formatFileSize(Number(share.size) || 0);
   shareWarning.textContent = Number(share.size) > 500 * 1024 * 1024
     ? 'File besar: komputer harus tetap nyala sampai selesai. Siapa pun yang punya link bisa mengunduhnya; jangan bagikan sembarangan.'
     : 'Siapa pun yang punya link bisa unduh file ini. Jangan bagikan ke sembarang orang.';
@@ -386,13 +401,7 @@ document.addEventListener('dragleave', (event) => {
 document.addEventListener('drop', (event) => {
   if (!isFileDrag(event) || !isRobotDrop(event)) return;
   event.preventDefault(); fileDragOver = false; document.body.classList.remove('share-hover');
-  const files = Array.from(event.dataTransfer.files || []);
-  if (files.length > 1) {
-    // The first file is still shared; the inline toast makes the single-file limit clear.
-    const toast = document.getElementById('share-toast');
-    if (toast) { toast.textContent = 'Satu file dulu ya'; toast.classList.remove('hidden'); setTimeout(() => toast.classList.add('hidden'), 2400); }
-  }
-  receiveDrop(files);
+  receiveDrop(Array.from(event.dataTransfer.files || []));
 });
 
 document.addEventListener('keydown', (event) => {

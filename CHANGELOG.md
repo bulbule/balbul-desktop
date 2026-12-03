@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.18 — 3 Desember 2026
+
+- **Perbaikan pengingat yang terus muncul lagi:** tombol **Oke** dan **Tunda 10 mnt** sekarang benar-benar menutup pengingat. Penyebab 1: pengingat berulang (harian/mingguan) memajukan jadwalnya tanpa memperbarui `updated_at`, sehingga sinkron akun mengembalikan jam lama dan pengingat berbunyi lagi setiap 10 detik. Penyebab 2: data dari cloud menimpa status lokal "sudah diingatkan / ditunda". Penyebab 3: setelah klik Oke, balon pengingat yang sama dikirim ulang ke robot. Sekarang jadwal maju ikut tersinkron, status lokal digabung (bukan ditimpa), versi di komputer yang lebih baru tidak tertimpa data lama, dan balon untuk tugas itu dihapus saat Oke/Tunda/Selesai diklik.
+- **Tampilan notifikasi baru:** semua balon di robot (pengingat, deadline, chat teman, BalBul Drop) memakai gaya chat Tanya BalBul: panel navy agak transparan, garis tipis warna balBul yang menyala lembut.
+- **BalBul Drop banyak file:** drag sampai 20 file sekaligus ke robot. QR sekarang membuka halaman **BalBul Drop** berisi daftar file, lalu tiap file di-download satu per satu (tidak langsung mengunduh).
+
 ## v1.0.17 — 3 Desember 2026
 
 - **Tanya BalBul (AI):** klik sekali robot untuk membuka kolom chat, klik dua kali untuk membuka aplikasi. Jawaban dari Groq lewat Supabase Edge Function `balbul-chat` dengan sesi akun yang login; API key hanya tersimpan sebagai secret di server.

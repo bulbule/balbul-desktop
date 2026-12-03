@@ -80,12 +80,19 @@ test('only the random-token GET route streams the file and range requests resume
   const address = server.address();
   assert.equal(address.address, '127.0.0.1');
   const base = `http://127.0.0.1:${address.port}`;
-  const full = await request(`${base}/d/${session.token}`);
+  const page = await request(`${base}/d/${session.token}`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers['content-type'], /text\/html/);
+  assert.match(page.body, /BalBul Drop/);
+  assert.match(page.body, new RegExp(`/d/${session.token}/f/0`));
+  const full = await request(`${base}/d/${session.token}/f/0`);
   assert.equal(full.status, 200);
   assert.equal(full.body, 'hello world');
   assert.match(full.headers['content-disposition'], /filename\*=UTF-8''Laporan%20%28uji%29%20%C3%A9.txt/);
   assert.equal(full.headers['content-length'], '11');
-  const partial = await request(`${base}/d/${session.token}`, { headers: { Range: 'bytes=2-5' } });
+  const missing = await request(`${base}/d/${session.token}/f/7`);
+  assert.equal(missing.status, 404);
+  const partial = await request(`${base}/d/${session.token}/f/0`, { headers: { Range: 'bytes=2-5' } });
   assert.equal(partial.status, 206);
   assert.equal(partial.body, 'llo ');
   assert.equal(partial.headers['content-range'], 'bytes 2-5/11');
@@ -95,6 +102,30 @@ test('only the random-token GET route streams the file and range requests resume
   assert.equal(wrongToken.status, unknown.status);
   assert.equal(wrongToken.body, unknown.body);
   assert.equal(unknown.body.includes(file), false);
+});
+
+test('a multi-file share lists every file and serves each one by index', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'balbul-multi-'));
+  const names = ['satu.txt', 'dua <b>.pdf', 'tiga.png'];
+  names.forEach((name, i) => fs.writeFileSync(path.join(directory, name), 'isi-' + i));
+  const service = new ShareService({ app: {}, onEvent: () => {} });
+  const files = await service.validateMany(names.map((name) => path.join(directory, name)));
+  const session = { files, token: 'c'.repeat(32), expiring: false, stopped: false, badRequests: [], activeDownloads: 0, sockets: new Set(), expiresAt: Date.now() + 60000 };
+  const server = createServer((request, response) => service.serve(session, request, response));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise((resolve) => server.close(resolve)); fs.rmSync(directory, { recursive: true, force: true }); });
+  const base = `http://127.0.0.1:${server.address().port}`;
+  const page = await request(`${base}/d/${session.token}`);
+  assert.equal(page.status, 200);
+  assert.match(page.body, /3 file/);
+  assert.match(page.body, /dua &lt;b&gt;\.pdf/);
+  assert.equal(page.body.includes('<b>.pdf'), false);
+  for (let i = 0; i < names.length; i += 1) {
+    const res = await request(`${base}/d/${session.token}/f/${i}`);
+    assert.equal(res.status, 200);
+    assert.equal(res.body, 'isi-' + i);
+  }
+  await assert.rejects(service.validateMany(Array.from({ length: 21 }, () => path.join(directory, 'satu.txt'))), (error) => error.message === 'too-many');
 });
 
 function request(url, options = {}) {

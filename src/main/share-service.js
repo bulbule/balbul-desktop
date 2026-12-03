@@ -18,6 +18,7 @@ const INVALID_RESPONSE = Buffer.from('Not found');
 const MAX_RECEIVE_BYTES = 95 * 1024 * 1024;
 const MAX_RECEIVE_TOTAL_BYTES = 500 * 1024 * 1024;
 const MAX_RECEIVE_FILES = 20;
+const MAX_SHARE_FILES = 20;
 
 function safeName(name) {
   return String(name).replace(/[\\/\x00-\x1f\x7f]/g, '_').replace(/^\.+$/, 'file').slice(0, 180) || 'file';
@@ -94,17 +95,27 @@ class ShareService {
     return { path: filePath, name: safeName(path.basename(filePath)), size: stat.size };
   }
 
-  async start(filePath) {
+  async validateMany(input) {
+    const list = (Array.isArray(input) ? input : [input]).filter((item) => typeof item === 'string' && item);
+    if (!list.length) throw new Error('bad-path');
+    if (list.length > MAX_SHARE_FILES) throw new Error('too-many');
+    const unique = [...new Set(list)];
+    const files = [];
+    for (const item of unique) files.push(await this.validate(item));
+    return files;
+  }
+
+  async start(filePaths) {
     await this.stop('replaced', false);
     const generation = ++this.generation;
     this.starting = true;
-    let file;
+    let files;
     try {
-      file = await this.validate(filePath);
+      files = await this.validateMany(filePaths);
       if (generation !== this.generation) return { ok: false, code: 'stopped' };
       const server = createServer();
       const session = {
-        mode: 'download', file, server, child: null, token: crypto.randomBytes(16).toString('hex'),
+        mode: 'download', files, file: files[0], server, child: null, logoPath: this.logoPath, token: crypto.randomBytes(16).toString('hex'),
         startedAt: null, expiresAt: null,
         badRequests: [], activeDownloads: 0, expiring: false, stopped: false,
         timer: null, graceTimer: null, sockets: new Set(), stopPromise: null,
@@ -123,6 +134,7 @@ class ShareService {
       const address = server.address();
       const tunnelUrl = await this.openTunnel(session, address.port);
       if (session.stopped || generation !== this.generation) throw new Error('stopped');
+      // QR membuka halaman BalBul Drop (daftar file), bukan langsung mengunduh.
       const url = `${tunnelUrl}/d/${session.token}`;
       const qr = await QRCode.toDataURL(url, { errorCorrectionLevel: 'M', margin: 4, width: 192, color: { dark: '#000000', light: '#ffffff' } });
       if (session.stopped || generation !== this.generation) throw new Error('stopped');
@@ -130,14 +142,20 @@ class ShareService {
       session.expiresAt = session.startedAt + SHARE_TTL_MS;
       session.timer = setTimeout(() => this.expire(session), SHARE_TTL_MS);
       this.starting = false;
-      this.emit('share:ready', { name: file.name, size: file.size, qr, url, expiresAt: session.expiresAt });
+      const totalSize = files.reduce((sum, item) => sum + item.size, 0);
+      this.emit('share:ready', {
+        name: files.length === 1 ? files[0].name : `${files.length} file`,
+        size: totalSize, count: files.length,
+        files: files.map((item) => ({ name: item.name, size: item.size })),
+        qr, url, expiresAt: session.expiresAt,
+      });
       return { ok: true };
     } catch (error) {
       if (generation !== this.generation) return { ok: false, code: 'stopped' };
       this.starting = false;
       const code = error.message || 'failed';
       this.log(`Share start failed (${code})${error.diagnostic ? `: ${error.diagnostic}` : ''}`);
-      const userMessage = ({ folder: 'Belum bisa kirim folder', empty: 'File-nya kosong', locked: 'File-nya lagi dipakai app lain', offline: 'Butuh internet buat bikin link', 'binary-missing': 'Fitur share belum bisa jalan', 'tunnel-timeout': 'Link belum siap. Coba lagi ya.', 'unsupported-platform': 'Fitur share belum tersedia di perangkat ini.' })[code] || 'File-nya lagi dipakai app lain';
+      const userMessage = ({ folder: 'Belum bisa kirim folder', empty: 'Ada file yang kosong', 'too-many': `Maksimal ${MAX_SHARE_FILES} file sekali kirim`, locked: 'File-nya lagi dipakai app lain', offline: 'Butuh internet buat bikin link', 'binary-missing': 'Fitur share belum bisa jalan', 'tunnel-timeout': 'Link belum siap. Coba lagi ya.', 'unsupported-platform': 'Fitur share belum tersedia di perangkat ini.' })[code] || 'File-nya lagi dipakai app lain';
       await this.stop('error', false);
       this.emit('share:error', { message: userMessage, code: ['binary-missing', 'unsupported-platform'].includes(code) ? 'unavailable' : 'failed' });
       return { ok: false, code };
@@ -195,8 +213,11 @@ class ShareService {
 
   serve(session, request, response) {
     if (session.mode === 'receive') return this.serveReceive(session, request, response);
-    const pathMatch = /^\/d\/([a-f0-9]{32})$/.exec(request.url || '');
-    if (request.method !== 'GET' || !pathMatch || pathMatch[1] !== session.token || session.expiring || session.stopped) {
+    const files = session.files || (session.file ? [session.file] : []);
+    const pathMatch = /^\/d\/([a-f0-9]{32})(?:\/(logo|f\/(\d{1,3})))?$/.exec(request.url || '');
+    const valid = request.method === 'GET' && pathMatch && pathMatch[1] === session.token && !session.expiring && !session.stopped;
+    const index = valid && pathMatch[3] !== undefined ? Number(pathMatch[3]) : -1;
+    if (!valid || (pathMatch[3] !== undefined && !files[index])) {
       session.badRequests = session.badRequests.filter((time) => Date.now() - time < BAD_REQUEST_WINDOW_MS);
       session.badRequests.push(Date.now());
       response.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': INVALID_RESPONSE.length, 'Cache-Control': 'no-store' });
@@ -206,22 +227,39 @@ class ShareService {
       }
       return;
     }
-    const range = parseRange(request.headers.range, session.file.size);
+    if (pathMatch[2] === 'logo') {
+      if (!session.logoPath || !fs.existsSync(session.logoPath)) { response.writeHead(404, { 'Cache-Control': 'no-store' }); response.end(); return; }
+      response.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' });
+      fs.createReadStream(session.logoPath).pipe(response);
+      return;
+    }
+    if (index < 0) {
+      const html = downloadPage(session.token, files, session.expiresAt);
+      response.writeHead(200, {
+        'Content-Type': 'text/html; charset=utf-8', 'Content-Length': Buffer.byteLength(html),
+        'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer',
+        'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+      });
+      response.end(html);
+      return;
+    }
+    const file = files[index];
+    const range = parseRange(request.headers.range, file.size);
     if (range === false) {
-      response.writeHead(416, { 'Content-Range': `bytes */${session.file.size}`, 'Cache-Control': 'no-store' });
+      response.writeHead(416, { 'Content-Range': `bytes */${file.size}`, 'Cache-Control': 'no-store' });
       response.end();
       return;
     }
     const start = range ? range.start : 0;
-    const end = range ? range.end : session.file.size - 1;
-    const dispositionName = encodeURIComponent(session.file.name).replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
+    const end = range ? range.end : file.size - 1;
+    const dispositionName = encodeURIComponent(file.name).replace(/['()]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
     const headers = {
-      'Content-Type': contentType(session.file.path),
+      'Content-Type': contentType(file.path),
       'Content-Length': String(end - start + 1),
       'Content-Disposition': `attachment; filename*=UTF-8''${dispositionName}`,
       'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff',
     };
-    if (range) { headers['Content-Range'] = `bytes ${start}-${end}/${session.file.size}`; response.writeHead(206, headers); }
+    if (range) { headers['Content-Range'] = `bytes ${start}-${end}/${file.size}`; response.writeHead(206, headers); }
     else response.writeHead(200, headers);
     session.activeDownloads += 1;
     let finished = false;
@@ -233,7 +271,7 @@ class ShareService {
     };
     response.once('finish', finish);
     response.once('close', finish);
-    const stream = fs.createReadStream(session.file.path, { start, end });
+    const stream = fs.createReadStream(file.path, { start, end });
     stream.once('error', (error) => {
       this.log(`Shared file read failed (${error.code || 'read error'})`);
       if (!response.destroyed) response.destroy();
@@ -431,6 +469,30 @@ class ShareService {
   }
 }
 
+function escapeHtml(value) {
+  return String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]);
+}
+
+function formatBytes(bytes) {
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toLocaleString('id-ID', { maximumFractionDigits: 1 })} KB`;
+  if (bytes < 1024 * 1024 * 1024) return `${(bytes / (1024 * 1024)).toLocaleString('id-ID', { maximumFractionDigits: 1 })} MB`;
+  return `${(bytes / (1024 * 1024 * 1024)).toLocaleString('id-ID', { maximumFractionDigits: 2 })} GB`;
+}
+
+// Halaman yang terbuka saat QR dipindai: daftar file, unduh satu per satu.
+function downloadPage(token, files, expiresAt) {
+  const total = files.reduce((sum, item) => sum + item.size, 0);
+  const rows = files.map((item, index) => {
+    const ext = (path.extname(item.name).slice(1, 5) || 'file').toUpperCase();
+    return `<li class="row"><span class="ext">${escapeHtml(ext)}</span><span class="meta"><strong title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</strong><small>${formatBytes(item.size)}</small></span><a class="dl" href="/d/${token}/f/${index}" download="${escapeHtml(item.name)}">Download</a></li>`;
+  }).join('');
+  return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b161c"><title>BalBul Drop</title><style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;padding:28px 16px;background:radial-gradient(circle at 50% -10%,#123848 0,#0b161c 55%);color:#e2eef2;font:16px system-ui,-apple-system,Segoe UI,sans-serif}.card{width:min(100%,540px);margin:20px auto;padding:26px 20px 22px;background:rgba(17,30,37,.72);border:1px solid rgba(53,224,255,.38);border-radius:22px;box-shadow:0 0 22px rgba(53,224,255,.16),0 14px 34px rgba(0,0,0,.4)}.brand{display:flex;justify-content:center;align-items:center;gap:10px}.logo{width:42px;height:42px;border-radius:14px;background:#27d4e8;display:grid;place-items:center;overflow:hidden;box-shadow:0 0 12px rgba(53,224,255,.55)}.logo img{width:100%;height:100%;object-fit:contain}.brand-name{font-weight:850;font-size:26px;letter-spacing:-.7px}.subtitle{margin:6px 0 4px;text-align:center;color:#35e0ff;font-size:13px;font-weight:800;letter-spacing:1.2px}.summary{margin:0 0 18px;text-align:center;color:#9fb6bf;font-size:13px}ul{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px}.row{display:flex;align-items:center;gap:12px;padding:12px;border-radius:14px;background:rgba(255,255,255,.04);border:1px solid rgba(53,224,255,.18)}.ext{flex:none;width:44px;height:44px;border-radius:11px;display:grid;place-items:center;background:rgba(53,224,255,.12);color:#7aeaff;font:800 11px ui-monospace,Consolas,monospace}.meta{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.meta strong{font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.meta small{color:#9fb6bf;font-size:12px}.dl{flex:none;padding:10px 14px;border-radius:11px;background:#35e0ff;color:#04202c;font-weight:800;font-size:13px;text-decoration:none}.dl:active{transform:scale(.97)}.dl.done{background:rgba(53,224,255,.16);color:#7aeaff}.hint{margin:18px 0 0;text-align:center;color:#7f949c;font-size:11.5px;line-height:1.45}#left{color:#35e0ff;font-weight:700}
+</style></head><body><main class="card"><div class="brand"><span class="logo"><img src="/d/${token}/logo" alt=""></span><span class="brand-name">BalBul Drop</span></div><p class="subtitle">FILE UNTUK KAMU</p><p class="summary">${files.length} file · ${formatBytes(total)}</p><ul>${rows}</ul><p class="hint">Tap <b>Download</b> satu per satu. Link aktif <span id="left">10 menit</span> dan komputer pengirim harus tetap menyala.</p></main><script>
+const end=${Number(expiresAt) || 0};const left=document.getElementById('left');function tick(){if(!end)return;const s=Math.max(0,Math.ceil((end-Date.now())/1000));left.textContent=s?Math.floor(s/60)+':'+String(s%60).padStart(2,'0'):'sudah habis';}tick();setInterval(tick,1000);document.querySelectorAll('.dl').forEach(a=>a.addEventListener('click',()=>{setTimeout(()=>{a.classList.add('done');a.textContent='✓ Diunduh';},300);}));
+</script></body></html>`;
+}
+
 function receivePage(maxBytes, token) {
   const maxMb = Math.floor(maxBytes / (1024 * 1024));
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f4f8ff"><title>BalBul Drop</title><style>
@@ -440,4 +502,4 @@ const max=${maxBytes},input=document.getElementById('files'),chosen=document.get
 </script></body></html>`;
 }
 
-module.exports = { ShareService, SHARE_TTL_MS, MAX_RECEIVE_BYTES, MAX_RECEIVE_TOTAL_BYTES, MAX_RECEIVE_FILES, parseRange, safeName };
+module.exports = { ShareService, SHARE_TTL_MS, MAX_SHARE_FILES, downloadPage, MAX_RECEIVE_BYTES, MAX_RECEIVE_TOTAL_BYTES, MAX_RECEIVE_FILES, parseRange, safeName };

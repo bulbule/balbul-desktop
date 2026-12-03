@@ -334,3 +334,86 @@ body.ai-open #bubble { max-height: 110px; }
 @keyframes ask-bob { 50% { transform: translate(-50%, -4px); } }
 @keyframes ask-wiggle { 50% { transform: translateX(-50%) rotate(-8deg); } }
 @media (prefers-reduced-motion: reduce) { #ai-ask, #ai-ask.busy { animation: none; } }
+
+/* ---------- Gaya notifikasi baru (v1.0.18) ----------
+   Semua balon (pengingat, deadline, chat teman, BalBul Drop) memakai gaya yang sama
+   dengan chat AI BalBul: panel navy agak transparan + garis tipis warna balBul yang menyala. */
+#bubble,
+#bubble.share-bubble {
+  color: #e2eef2;
+  background:
+    linear-gradient(180deg, color-mix(in srgb, var(--accent) 14%, transparent), transparent 46%),
+    rgba(17, 30, 37, .78);
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  border-radius: 16px;
+  backdrop-filter: blur(8px);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 14%, transparent),
+    0 0 14px color-mix(in srgb, var(--accent) 38%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 30%, transparent),
+    0 6px 18px rgba(0, 0, 0, .35);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, .35);
+  scrollbar-color: color-mix(in srgb, var(--accent) 45%, transparent) transparent;
+}
+#bubble::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--accent) 45%, transparent); }
+/* ekor balon: hanya segitiga bawah yang terlihat supaya warna transparan tidak menumpuk */
+#bubble::after {
+  width: 12px;
+  height: 12px;
+  bottom: -7px;
+  background: rgba(17, 30, 37, .78);
+  border-right: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  border-bottom: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+  box-shadow: 3px 3px 8px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+body.bubble-below #bubble::after { top: -7px; bottom: auto; }
+#bubble:not(.hidden) { animation: bubble-pop .22s cubic-bezier(.2,.8,.2,1) both, bubble-glow 2.6s ease-in-out .25s infinite; }
+@keyframes bubble-glow {
+  50% { box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--accent) 22%, transparent),
+    0 0 20px color-mix(in srgb, var(--accent) 50%, transparent),
+    inset 0 1px 0 color-mix(in srgb, var(--accent) 38%, transparent),
+    0 6px 18px rgba(0, 0, 0, .35); }
+}
+@media (prefers-reduced-motion: reduce) { #bubble:not(.hidden) { animation: none; } }
+
+/* tombol Oke / Selesai / Tunda */
+#bubble-actions button { color: #04202c; background: var(--accent); font-weight: 700; text-shadow: none; box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 40%, transparent); }
+#bubble-actions button:hover { background: var(--accent-2); }
+#bubble-actions #btn-snooze {
+  color: #e2eef2 !important;
+  background: rgba(255, 255, 255, .07) !important;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  box-shadow: none;
+}
+#bubble-actions #btn-snooze:hover { background: color-mix(in srgb, var(--accent) 18%, transparent) !important; }
+
+/* chat teman */
+.chat-ico { color: var(--accent); filter: drop-shadow(0 0 4px var(--glow)); }
+#bubble-reply input {
+  color: #fff;
+  background: rgba(255, 255, 255, .06);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  outline: 0;
+  text-shadow: none;
+}
+#bubble-reply input::placeholder { color: rgba(226, 238, 242, .6); }
+#bubble-reply input:focus { border-color: var(--accent); box-shadow: 0 0 6px color-mix(in srgb, var(--accent) 40%, transparent); }
+
+/* BalBul Drop (QR) */
+#share-sender { color: var(--accent); }
+#share-size, #share-countdown { color: #9fb6bf; }
+#share-warning { color: #8ea4ad; }
+#share-error { color: #fca5a5; }
+#share-close {
+  color: #e2eef2;
+  background: rgba(17, 30, 37, .95);
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent);
+}
+#share-close:hover { background: color-mix(in srgb, var(--accent) 25%, #111e25); }
+#share-qr { border-radius: 8px; box-shadow: 0 0 12px color-mix(in srgb, var(--accent) 35%, transparent); }
+.qr-skeleton { border-color: rgba(255, 255, 255, .9); border-radius: 8px; }
+#share-friend, #share-download, #share-error button { text-shadow: none; box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent); }
+#share-toast { background: rgba(17, 30, 37, .95); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); }

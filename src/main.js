@@ -230,6 +230,7 @@ function toggleTask(id) {
   if (!t) return null;
   t.status = t.status === 'done' ? 'pending' : 'done';
   t.updated_at = new Date().toISOString();
+  clearTaskOverride(id);
   saveTasks();
   if (t.status === 'done' && !isReminder(t)) {
     const left = pendingTasks().length;
@@ -251,6 +252,7 @@ function snoozeTask(id, minutes) {
   if (!t) return null;
   t.snooze_until = new Date(Date.now() + m * 60000).toISOString();
   t.updated_at = new Date().toISOString();
+  clearTaskOverride(id);
   saveTasks();
   setOverride('thinking', `Oke, aku ingatkan lagi ${m} menit lagi.`, 4000);
   return t;
@@ -263,8 +265,42 @@ function ackTask(id) {
   t.snooze_until = null;
   if (t.repeat === 'none' && t.status === 'pending') t.status = 'done';
   t.updated_at = new Date().toISOString();
+  clearTaskOverride(id); // tanpa ini balon pengingat yang sama langsung muncul lagi
   saveTasks();
   return t;
+}
+
+// Hapus balon pengingat yang sedang tampil untuk tugas ini (dipakai tombol Oke / Tunda / Selesai).
+function clearTaskOverride(id) {
+  if (override && override.taskId === id) override = null;
+}
+
+// Gabungkan data dari cloud dengan status lokal pengingat (sudah diingatkan / ditunda).
+// Status lokal ini tidak disimpan di Supabase, jadi jangan sampai tertimpa data sinkron.
+function mergeCloudTask(incoming, prev) {
+  const sameTime = (a, b) => (Date.parse(a || '') || 0) === (Date.parse(b || '') || 0);
+  if (prev && (Date.parse(prev.updated_at || '') || 0) > (Date.parse(incoming.updated_at || '') || 0)) {
+    return { task: { ...prev, visibility: 'personal' }, changed: true }; // versi di komputer lebih baru
+  }
+  const t = { ...incoming, visibility: 'personal' };
+  let changed = false;
+  if (prev && sameTime(prev.reminder_at, t.reminder_at)) {
+    t.reminded = !!(prev.reminded || t.reminded);
+    t.snooze_until = prev.snooze_until || null;
+  } else {
+    t.reminded = isPast(t.reminder_at);
+    t.snooze_until = null;
+  }
+  if (prev && sameTime(prev.deadline, t.deadline)) t.overdue_notified = !!(prev.overdue_notified || t.overdue_notified);
+  else t.overdue_notified = isPast(t.deadline);
+  // pengingat berulang yang jadwalnya sudah lewat: lompat ke jadwal berikutnya, jangan bunyi berulang-ulang
+  if (t.kind === 'reminder' && t.repeat && t.repeat !== 'none' && t.reminder_at && t.reminded && t.status === 'pending') {
+    t.reminder_at = nextOccurrence(t.reminder_at, t.repeat);
+    t.reminded = false;
+    t.updated_at = new Date().toISOString();
+    changed = true;
+  }
+  return { task: t, changed };
 }
 
 // ---------------------------------------------------------------- pengaturan
@@ -474,6 +510,8 @@ function tick() {
       if (isReminder(t) && t.repeat !== 'none') {
         t.reminder_at = nextOccurrence(t.reminder_at, t.repeat); // jadwal berikutnya
         t.reminded = false;
+        // wajib: tanpa updated_at baru, sinkron cloud mengembalikan jam lama dan pengingat bunyi tiap 10 detik
+        t.updated_at = new Date().toISOString();
       } else {
         t.reminded = true;
       }
@@ -651,11 +689,20 @@ ipcMain.handle('tasks:list', () => tasks);
 ipcMain.handle('tasks:replace-cloud-personal', (event, list) => {
   if (!dashWin || event.sender !== dashWin.webContents || !Array.isArray(list) || list.length > 2000) return false;
   const keep = tasks.filter((task) => task.visibility === 'shared');
+  const prevById = new Map(tasks.map((task) => [task.id, task]));
+  let changed = false;
   const valid = list.filter((task) => task && typeof task.id === 'string' && typeof task.title === 'string')
-    .map((task) => ({ ...task, visibility: 'personal' }));
+    .map((task) => {
+      const result = mergeCloudTask(task, prevById.get(task.id));
+      if (result.changed) changed = true;
+      return result.task;
+    });
   tasks = [...keep, ...valid];
   writeJson(tasksPath(), tasks);
+  // kalau versi komputer lebih baru, kirim balik ke dashboard supaya ikut diunggah ke cloud
   if (charWin && !charWin.isDestroyed()) charWin.webContents.send('tasks-changed', tasks);
+  // ditunda sedikit supaya dashboard sudah selesai menerapkan data cloud lalu menjadwalkan unggah
+  if (changed) setTimeout(() => { if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('tasks-changed', tasks); }, 400);
   refreshState(true);
   return true;
 });
