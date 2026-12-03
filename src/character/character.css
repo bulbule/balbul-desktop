@@ -225,3 +225,112 @@ body.dragging #bubble { display: none !important; }
 .qr-skeleton { width: 136px; height: 136px; border-width: 6px; }
 #share-friend, #share-download { padding: 6px 8px; font-size: 11.5px; }
 #share-warning { max-width: 210px; font-size: 8.5px; }
+
+/* ---------- BalBul Chat (double-click robot) ---------- */
+#ai-chat {
+  width: min(300px, calc(100vw - 24px));
+  margin-bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#ai-chat.hidden, #ai-ask.hidden { display: none; }
+body.edge-left #ai-chat { margin-right: auto; }
+body.edge-right #ai-chat { margin-left: auto; }
+body.bubble-below #ai-chat { flex-direction: column-reverse; margin-top: 10px; margin-bottom: 0; }
+body.dragging #ai-chat { display: none !important; }
+body.ai-open #bubble { max-height: 110px; }
+#ai-chat:not(.hidden) { animation: bubble-pop .2s cubic-bezier(.2,.8,.2,1) both; }
+
+/* riwayat: memanjang ke atas mengikuti isi, lalu bisa di-scroll */
+#ai-log {
+  max-height: 250px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.35) transparent;
+}
+#ai-log:empty { display: none; }
+.ai-msg {
+  max-width: 88%;
+  padding: 7px 11px;
+  border-radius: 14px;
+  color: #e2eef2;
+  background: rgba(17, 30, 37, .7); /* panel gelap aplikasi (#111e25) */
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  backdrop-filter: blur(6px);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  user-select: text;
+  text-shadow: 0 1px 2px rgba(0,0,0,.35);
+}
+.ai-msg.user { align-self: flex-end; color: #053a43; background: color-mix(in srgb, var(--accent) 85%, transparent); border-color: transparent; text-shadow: none; font-weight: 600; }
+.ai-msg.assistant { align-self: flex-start; }
+.ai-msg.error { color: #fca5a5; }
+.ai-msg.thinking { opacity: .85; font-style: italic; }
+
+/* kolom input berbentuk pill navy transparan 50% */
+#ai-form {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px 4px 4px 14px;
+  border-radius: 999px;
+  background: rgba(17, 30, 37, .5);
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  backdrop-filter: blur(6px);
+  box-shadow: 0 4px 14px rgba(0,0,0,.25);
+}
+#ai-input {
+  flex: 1;
+  min-width: 0;
+  padding: 7px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #fff;
+  font: inherit;
+}
+#ai-input::placeholder { color: rgba(226,238,242,.72); }
+#ai-form button {
+  width: 30px;
+  height: 30px;
+  flex: none;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #fff;
+  font: 15px/1 system-ui, sans-serif;
+  cursor: pointer;
+}
+#ai-form button:hover { background: rgba(255,255,255,.16); }
+#ai-send { background: var(--accent) !important; color: #04202c !important; }
+#ai-send:disabled { opacity: .5; cursor: default; }
+
+/* tanda tanya di atas kepala: BalBul menunggu pertanyaan */
+#ai-ask {
+  position: absolute;
+  z-index: 3;
+  top: -4%;
+  left: 50%;
+  min-width: 22px;
+  padding: 1px 6px;
+  box-sizing: border-box;
+  border-radius: 9px;
+  background: var(--accent);
+  color: #053a43;
+  box-shadow: 0 0 8px var(--glow);
+  font: 800 16px/20px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  text-align: center;
+  pointer-events: none;
+  transform: translateX(-50%);
+  animation: ask-bob 1.2s steps(2, end) infinite;
+}
+#ai-ask.busy { animation: ask-wiggle .5s steps(2, end) infinite; }
+@keyframes ask-bob { 50% { transform: translate(-50%, -4px); } }
+@keyframes ask-wiggle { 50% { transform: translateX(-50%) rotate(-8deg); } }
+@media (prefers-reduced-motion: reduce) { #ai-ask, #ai-ask.busy { animation: none; } }

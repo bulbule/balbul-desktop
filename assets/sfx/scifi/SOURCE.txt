@@ -1,0 +1,2 @@
+Sumber: https://uisfx.com (paket "Sci-fi", repo github.com/romainsimon/uisfx)
+Lisensi audio: CC0 1.0 (domain publik) - lihat LICENSE-CC0.txt

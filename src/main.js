@@ -32,6 +32,8 @@ const DEFAULT_SETTINGS = {
   size: 150, // ukuran karakter (px)
   opacity: 100, // transparansi karakter (30-100)
   sound: true,
+  uiSound: true, // efek suara UI sci-fi (klik, chat, dll)
+  theme: 'light', // tampilan Dashboard: light | dark | system
   showCharacter: true,
   quietStart: '22:00', // jam tidur balBul
   quietEnd: '06:00',
@@ -273,6 +275,8 @@ function sanitizeSettings(p) {
   if ('size' in p) out.size = num(p.size, 100, 260);
   if ('opacity' in p) out.opacity = num(p.opacity, 30, 100);
   if ('sound' in p) out.sound = !!p.sound;
+  if ('uiSound' in p) out.uiSound = !!p.uiSound;
+  if ('theme' in p && ['light', 'dark', 'system'].includes(p.theme)) out.theme = p.theme;
   if ('showCharacter' in p) out.showCharacter = !!p.showCharacter;
   if ('autoStart' in p) out.autoStart = !!p.autoStart;
   if ('trackCursor' in p) out.trackCursor = !!p.trackCursor;
@@ -586,12 +590,12 @@ function showDashboard({ silent = false } = {}) {
     return;
   }
   dashWin = new BrowserWindow({
-    width: 940,
-    height: 640,
-    minWidth: 760,
-    minHeight: 520,
+    width: 1280,
+    height: 800,
+    minWidth: 900,
+    minHeight: 600,
     title: 'balBul',
-    backgroundColor: '#08161f',
+    backgroundColor: '#f6f8f8',
     autoHideMenuBar: true,
     show: false,
     icon: sprite('idle'),
@@ -883,6 +887,115 @@ ipcMain.on('app:notify-chat', (_e, payload) => {
   } catch (err) { console.error('Notifikasi chat gagal:', err); }
 });
 
+// ---------------------------------------------------------------- chat AI dari robot
+// Robot (jendela karakter) tidak punya sesi akun. Pertanyaan diteruskan ke Dashboard
+// (yang memegang sesi Supabase), lalu jawabannya dikembalikan ke robot.
+const aiPending = new Map();
+let aiSeq = 0;
+ipcMain.handle('ai:ask', (_e, message) => {
+  const text = typeof message === 'string' ? message.trim().slice(0, 4000) : '';
+  if (!text) return { error: 'Pesannya masih kosong.' };
+  if (!dashWin || dashWin.isDestroyed()) showDashboard({ silent: true });
+  const id = ++aiSeq;
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      aiPending.delete(id);
+      resolve({ error: 'BalBul kelamaan mikir. Coba lagi ya.' });
+    }, 45000);
+    aiPending.set(id, (result) => { clearTimeout(timer); resolve(result); });
+    const send = () => {
+      if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('ai:request', { id, message: text });
+    };
+    if (dashWin.webContents.isLoading()) dashWin.webContents.once('did-finish-load', () => setTimeout(send, 1500));
+    else send();
+  });
+});
+ipcMain.on('ai:respond', (event, payload) => {
+  if (!dashWin || event.sender !== dashWin.webContents) return;
+  const done = aiPending.get(payload?.id);
+  if (!done) return;
+  aiPending.delete(payload.id);
+  done(typeof payload.reply === 'string'
+    ? { reply: payload.reply, created: Number(payload.created) || 0 }
+    : { error: typeof payload.error === 'string' ? payload.error : 'Balasan gagal dimuat.' });
+});
+
+// ---------------------------------------------------------------- update aplikasi
+// Status update dibagikan ke Pengaturan agar user bisa cek & pasang versi terbaru manual.
+let updateState = { status: 'idle', current: app.getVersion(), latest: null, percent: 0, message: '' };
+let updateManual = false;
+let updateCheckPromise = null;
+
+function setUpdateState(patch) {
+  updateState = { ...updateState, ...patch, current: app.getVersion() };
+  if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('update:state', updateState);
+}
+
+function checkForAppUpdate(manual = false) {
+  if (!app.isPackaged) {
+    setUpdateState({ status: 'dev', message: 'Cek update hanya tersedia di aplikasi hasil install (.exe).' });
+    return Promise.resolve(updateState);
+  }
+  if (updateState.status === 'downloading' || updateState.status === 'downloaded') return Promise.resolve(updateState);
+  if (manual) updateManual = true;
+  if (updateCheckPromise) return updateCheckPromise;
+  setUpdateState({ status: 'checking', message: '' });
+  updateCheckPromise = autoUpdater.checkForUpdates()
+    .catch((err) => {
+      console.error('Cek update gagal:', err);
+      setUpdateState({ status: 'error', message: 'Gagal cek update. Periksa koneksi internet lalu coba lagi.' });
+    })
+    .finally(() => { updateCheckPromise = null; })
+    .then(() => updateState);
+  return updateCheckPromise;
+}
+
+function setupAutoUpdater() {
+  if (!app.isPackaged) { updateState = { ...updateState, status: 'dev' }; return; }
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('checking-for-update', () => setUpdateState({ status: 'checking', message: '' }));
+  autoUpdater.on('update-available', (info) => setUpdateState({ status: 'downloading', latest: info?.version || null, percent: 0, message: '' }));
+  autoUpdater.on('update-not-available', (info) => {
+    updateManual = false;
+    setUpdateState({ status: 'latest', latest: info?.version || app.getVersion(), message: '' });
+  });
+  autoUpdater.on('download-progress', (p) => setUpdateState({ status: 'downloading', percent: Math.round(p?.percent || 0) }));
+  autoUpdater.on('error', (err) => {
+    console.error('Auto-update gagal:', err);
+    updateManual = false;
+    setUpdateState({ status: 'error', message: 'Update gagal. Coba lagi nanti.' });
+  });
+  autoUpdater.on('update-downloaded', async (info) => {
+    setUpdateState({ status: 'downloaded', latest: info?.version || updateState.latest, percent: 100, message: '' });
+    // Kalau user cek manual dari Pengaturan, tombol "Pasang sekarang" sudah muncul di sana.
+    if (updateManual) return;
+    const result = await dialog.showMessageBox({
+      type: 'info',
+      title: 'Update balBul siap',
+      message: `balBul versi ${info.version} sudah siap dipasang.`,
+      detail: 'Simpan pekerjaanmu. balBul akan dimulai ulang untuk menyelesaikan update.',
+      buttons: ['Update sekarang', 'Nanti saja'],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    if (result.response === 0) installAppUpdate();
+  });
+  setTimeout(() => checkForAppUpdate(false), 15000);
+  setInterval(() => checkForAppUpdate(false), 6 * 60 * 60 * 1000);
+}
+
+function installAppUpdate() {
+  if (updateState.status !== 'downloaded') return false;
+  quitting = true;
+  setImmediate(() => autoUpdater.quitAndInstall());
+  return true;
+}
+
+ipcMain.handle('update:get-state', () => ({ ...updateState, current: app.getVersion() }));
+ipcMain.handle('update:check', () => checkForAppUpdate(true));
+ipcMain.handle('update:install', () => installAppUpdate());
+
 // ---------------------------------------------------------------- start
 app.whenReady().then(() => {
   settings = { ...DEFAULT_SETTINGS, ...sanitizeSettings(readJson(settingsPath(), {}, 'pengaturan')) };
@@ -898,25 +1011,7 @@ app.whenReady().then(() => {
   createTray();
   createCharacterWindow({ firstRun: firstInstall });
   showDashboard({ silent: true });
-  if (app.isPackaged) {
-    autoUpdater.autoDownload = true;
-    autoUpdater.autoInstallOnAppQuit = true;
-    autoUpdater.on('error', (err) => console.error('Auto-update gagal:', err));
-    autoUpdater.on('update-downloaded', async (info) => {
-      const result = await dialog.showMessageBox({
-        type: 'info',
-        title: 'Update balBul siap',
-        message: `balBul versi ${info.version} sudah siap dipasang.`,
-        detail: 'Simpan pekerjaanmu. balBul akan dimulai ulang untuk menyelesaikan update.',
-        buttons: ['Update sekarang', 'Nanti saja'],
-        defaultId: 0,
-        cancelId: 1,
-      });
-      if (result.response === 0) autoUpdater.quitAndInstall();
-    });
-    setTimeout(() => autoUpdater.checkForUpdates().catch(err => console.error('Cek update gagal:', err)), 15000);
-    setInterval(() => autoUpdater.checkForUpdates().catch(err => console.error('Cek update gagal:', err)), 6 * 60 * 60 * 1000);
-  }
+  setupAutoUpdater();
   setInterval(tick, 10000);
   setTimeout(tick, 2000);
   if (firstRun) showDashboard();

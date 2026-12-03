@@ -16,16 +16,16 @@
       </div>
     </div>
     <nav id="nav">
-      <button data-view="today" class="active" type="button">Tugas Hari Ini</button>
-      <button data-view="all" type="button">Semua Tugas</button>
-      <button data-view="done" type="button">Selesai</button>
-      <button data-view="friends" type="button">Teman</button>
-      <button data-view="shared" type="button">Tugas Bersama</button>
-      <button data-view="chat" type="button">Chat realtime</button>
-      <button data-view="receive" type="button">Terima File</button>
-      <button data-view="settings" type="button">Pengaturan</button>
+      <button data-view="today" class="active" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg><span>Hari ini</span></button>
+      <button data-view="all" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="2"/><path d="M3.5 9.5h17M8 3v4M16 3v4M8.5 14.5l2.2 2.2 4.6-4.6"/></svg><span>Semua tugas</span></button>
+      <button data-view="done" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.2 12.3 2.6 2.6 5-5.2"/></svg><span>Selesai</span></button>
+      <button data-view="chat" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5A2.5 2.5 0 0 1 6.5 3h11A2.5 2.5 0 0 1 20 5.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 4v-4h0A1.5 1.5 0 0 1 4 14.5z"/><path d="M8.5 9.5h.01M12 9.5h.01M15.5 9.5h.01"/></svg><span>Pesan Teman</span></button>
+      <div class="nav-sep" aria-hidden="true"></div>
+      <button data-view="friends" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8.5" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 5.2a3.5 3.5 0 0 1 0 6.6M18 14.5a6.4 6.4 0 0 1 3.5 5.5"/></svg><span>Teman</span></button>
+      <button data-view="shared" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3.5" width="16" height="17" rx="2"/><path d="M8 8.5h8M8 12.5h8M8 16.5h5"/></svg><span>Tugas Bersama</span></button>
+      <button data-view="receive" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4.5-4.5M12 15l4.5-4.5M4 15.5V19a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3.5"/></svg><span>Terima File</span></button>
+      <button data-view="settings" type="button"><svg class="nav-ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg><span>Pengaturan</span></button>
     </nav>
-    <img id="side-sprite" src="../../assets/sprites/idle.png" alt="" class="side-sprite">
   </aside>
 
   <section id="auth-screen" class="auth-screen">
@@ -53,6 +53,23 @@
     <main id="main"></main>
     <footer class="account-bar"><span id="account-label">Belum masuk</span><span id="dashboard-connection-status" class="cloud-connection-status connecting">◌ Connecting</span><button id="auth-signout" class="text-btn" type="button">Keluar akun</button></footer>
   </div>
+
+  <aside id="ai-side" aria-label="Tanya balBul">
+    <div class="ai-side-head">
+      <h2>Tanya balBul</h2>
+      <p>Ngobrol santai, atau suruh aku bikin to-do &amp; reminder.</p>
+    </div>
+    <div id="ai-side-messages" class="ai-side-messages" aria-live="polite"></div>
+    <p id="ai-side-error" class="ai-side-error" aria-live="polite"></p>
+    <form id="ai-side-form" class="ai-side-form" autocomplete="off">
+      <textarea id="ai-side-input" rows="1" maxlength="4000" placeholder="Katakan atau perintahkan reminder..." aria-label="Pesan untuk balBul"></textarea>
+      <button id="ai-side-send" type="submit" aria-label="Kirim">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12 20 4l-6.5 16-2.5-6.5z"/></svg>
+      </button>
+    </form>
+    <p class="ai-side-hint">Enter untuk kirim · Shift+Enter baris baru</p>
+    <img id="side-sprite" src="../../assets/sprites/idle.png" alt="" class="side-sprite">
+  </aside>
 
   <dialog id="dlg">
     <form id="form" autocomplete="off">
@@ -133,6 +150,7 @@
   <script src="../color.js"></script>
   <script src="../../node_modules/@supabase/supabase-js/dist/umd/supabase.js"></script>
   <script src="auth.js"></script>
+  <script src="../sfx.js"></script>
   <script src="dashboard.js"></script>
 </body>
 </html>
