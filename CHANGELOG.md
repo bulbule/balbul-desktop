@@ -1,5 +1,11 @@
 # Changelog
 
+## v1.0.19 — 3 Desember 2026
+
+- **Catatan dari HP/web langsung disapa balBul:** begitu kamu menambah reminder atau to-do dari web/HP (atau lewat Tanya BalBul), robot di desktop bilang "Oke, sudah kucatat …" (dengan bunyi). Sinkron pertama saat app baru dibuka tidak ikut diumumkan.
+- **Sinkron cadangan:** selain Realtime, desktop menarik data akun tiap 45 detik dan langsung saat internet kembali, jadi tetap up to date walau sinyal Realtime terlewat (laptop tidur, Wi-Fi putus).
+- **Web app v1.3.0 – Tanya BalBul:** menu baru **BalBul AI** di web/HP. Chat untuk membuat reminder & to-do (fungsi `balbul-chat` yang sama dengan desktop), tombol contoh cepat, riwayat tersimpan di perangkat, ketik "hapus chat" untuk mulai dari awal.
+
 ## v1.0.18 — 3 Desember 2026
 
 - **Perbaikan pengingat yang terus muncul lagi:** tombol **Oke** dan **Tunda 10 mnt** sekarang benar-benar menutup pengingat. Penyebab 1: pengingat berulang (harian/mingguan) memajukan jadwalnya tanpa memperbarui `updated_at`, sehingga sinkron akun mengembalikan jam lama dan pengingat berbunyi lagi setiap 10 detik. Penyebab 2: data dari cloud menimpa status lokal "sudah diingatkan / ditunda". Penyebab 3: setelah klik Oke, balon pengingat yang sama dikirim ulang ke robot. Sekarang jadwal maju ikut tersinkron, status lokal digabung (bukan ditimpa), versi di komputer yang lebih baru tidak tertimpa data lama, dan balon untuk tugas itu dihapus saat Oke/Tunda/Selesai diklik.

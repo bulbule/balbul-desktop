@@ -49,6 +49,7 @@ const DEFAULT_SETTINGS = {
 // ---------------------------------------------------------------- state
 let settings = { ...DEFAULT_SETTINGS };
 let tasks = [];
+let cloudTasksLoaded = false; // sinkron pertama setelah buka app tidak dianggap "catatan baru"
 let charWin = null;
 let dashWin = null;
 let tray = null;
@@ -707,8 +708,21 @@ ipcMain.handle('tasks:replace-cloud-personal', (event, list) => {
       if (result.changed) changed = true;
       return result.task;
     });
+  // Catatan baru dari HP/web (bukan dari komputer ini): balBul bilang sudah dicatat.
+  const fresh = cloudTasksLoaded
+    ? valid.filter((task) => !prevById.has(task.id) && task.status === 'pending'
+      && Date.now() - (Date.parse(task.created_at || '') || 0) < 10 * 60000)
+    : [];
+  cloudTasksLoaded = true;
   tasks = [...keep, ...valid];
   writeJson(tasksPath(), tasks);
+  if (fresh.length === 1) {
+    const t = fresh[0];
+    const label = t.kind === 'reminder' ? 'pengingat' : 'to-do';
+    setOverride('happy', `Oke, sudah kucatat ${label}: ${t.title}`, 6000, { sound: true });
+  } else if (fresh.length > 1) {
+    setOverride('happy', `Oke, ${fresh.length} catatan baru sudah kucatat!`, 6000, { sound: true });
+  }
   // kalau versi komputer lebih baru, kirim balik ke dashboard supaya ikut diunggah ke cloud
   if (charWin && !charWin.isDestroyed()) charWin.webContents.send('tasks-changed', tasks);
   // ditunda sedikit supaya dashboard sudah selesai menerapkan data cloud lalu menjadwalkan unggah

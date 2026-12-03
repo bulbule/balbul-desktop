@@ -832,6 +832,10 @@ async function askBalbulCloud(message){
     renderAISide();
   }
 }
+// Cadangan realtime: kalau sinyal Realtime terlewat (HP/laptop tidur, Wi-Fi putus), tetap tarik tiap 45 detik
+// dan langsung saat koneksi kembali.
+setInterval(()=>{if(accountTaskSyncReady&&navigator.onLine)syncAccountTasks().catch(console.error);},45000);
+window.addEventListener('online',()=>{if(accountTaskSyncReady)syncAccountTasks().catch(console.error);});
 api.on('ai:clear',()=>{aiMessages=[];aiError='';renderAISide();});
 api.on('ai:request',async({id,message})=>{
   try{const reply=await askBalbulCloud(String(message||'').trim());api.respondBalbul({id,reply,created:aiLastCreated});}
