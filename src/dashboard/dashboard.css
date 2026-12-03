@@ -546,3 +546,51 @@ body:not(.authenticated) #ai-side { display: none; }
 .task .body { min-width: 140px; }
 .ai-created { align-self: flex-start; margin-top: -2px; padding: 6px 11px; font: inherit; font-size: 12px; font-weight: 700; color: #166534; background: #dcfce7; border: 0; border-radius: 999px; cursor: pointer; }
 .ai-created:hover { filter: brightness(.96); }
+
+/* ---------- pilihan tema di Pengaturan ---------- */
+.theme-seg { display: flex; gap: 4px; padding: 4px; background: var(--panel-2); border-radius: 12px; }
+.theme-seg button { padding: 7px 12px; font: inherit; font-size: 12.5px; color: var(--muted); background: transparent; border: 0; border-radius: 9px; cursor: pointer; white-space: nowrap; }
+.theme-seg button:hover { color: var(--text); }
+.theme-seg button.on { color: var(--accent-ink); background: var(--panel); font-weight: 700; box-shadow: 0 1px 4px rgba(0,0,0,.08); }
+
+/* =====================================================================
+   Mode gelap (html.theme-dark)
+   ===================================================================== */
+html.theme-dark {
+  --bg: #0b151b;
+  --panel: #111e25;
+  --panel-2: #172830;
+  --line: #22363f;
+  --text: #e2eef2;
+  --muted: #8ba2ac;
+  --accent-ink: color-mix(in srgb, var(--accent) 78%, #ffffff);
+  --accent-soft: color-mix(in srgb, var(--accent) 20%, #111e25);
+  --accent-softer: color-mix(in srgb, var(--accent) 9%, #0b151b);
+  --shadow: 0 10px 30px rgba(0, 0, 0, .35);
+  color-scheme: dark;
+}
+html.theme-dark body { background: radial-gradient(900px 500px at 105% -10%, var(--accent-softer), transparent 60%), radial-gradient(700px 420px at -10% 110%, var(--accent-softer), transparent 60%), var(--bg); }
+html.theme-dark input[type="text"], html.theme-dark input[type="time"], html.theme-dark input[type="datetime-local"], html.theme-dark select, html.theme-dark textarea,
+html.theme-dark #auth-form input, html.theme-dark .cloud-add-form input, html.theme-dark .desktop-message-form input,
+html.theme-dark .shared-create-form input, html.theme-dark .shared-create-form textarea, html.theme-dark .shared-create-form select { color-scheme: dark; background: var(--bg); color: var(--text); }
+html.theme-dark ::-webkit-scrollbar-thumb { background: #2a414b; }
+html.theme-dark #sidebar { background: rgba(17, 30, 37, .78); }
+html.theme-dark #nav button { color: #c9d8de; }
+html.theme-dark .hero .lead, html.theme-dark .task .when, html.theme-dark .soft-btn.ghost { color: #b9cad1; }
+html.theme-dark .task input[type="checkbox"] { background: var(--panel); border-color: #4a6470; }
+html.theme-dark .icon-btn { background: var(--panel); }
+html.theme-dark .empty { background: rgba(17, 30, 37, .6); border-color: var(--line); }
+html.theme-dark .setting, html.theme-dark .cloud-card, html.theme-dark .chat-conversation-list, html.theme-dark .chat-pane, html.theme-dark .shared-task-card { background: var(--panel); }
+html.theme-dark .account-bar { background: rgba(17, 30, 37, .75); }
+html.theme-dark dialog { background: var(--panel); }
+html.theme-dark dialog::backdrop { background: rgba(0, 0, 0, .55); }
+html.theme-dark .auth-card { background: var(--panel); }
+html.theme-dark #ai-side { background: rgba(17, 30, 37, .88); }
+html.theme-dark .ai-suggest, html.theme-dark .ai-side-form { background: var(--bg); }
+html.theme-dark .ai-created { color: #86efac; background: rgba(34, 197, 94, .15); }
+html.theme-dark .chip.low { background: #22363f; color: #b9cad1; }
+html.theme-dark .chip.high { background: rgba(217, 119, 6, .2); color: #fbbf24; }
+html.theme-dark .chip.urgent { background: rgba(220, 38, 38, .2); color: #fca5a5; }
+html.theme-dark .desktop-message { color: var(--text); }
+html.theme-dark .chat-leave-btn:hover { background: rgba(220, 38, 38, .12); border-color: rgba(220, 38, 38, .4); color: #fca5a5; }
+html.theme-dark .desktop-share-card { background: #f4fbff; }

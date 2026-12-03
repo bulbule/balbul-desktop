@@ -536,6 +536,7 @@ function openAIChat() {
   if (!incomingChat) hideBubble();
   aiOpen = true;
   sfx('open');
+  if (!aiLog.children.length) addAIMessage('assistant', 'Halo! Aku BalBul, asisten kecil desktopmu. Ada yang bisa aku bantu hari ini? 😊');
   document.body.classList.add('ai-open');
   aiChat.classList.remove('hidden');
   aiAsk.classList.remove('hidden');

@@ -260,14 +260,14 @@ body.ai-open #bubble { max-height: 110px; }
   padding: 7px 11px;
   border-radius: 14px;
   color: #fff;
-  background: rgba(11, 31, 77, .5);
+  background: rgba(11, 31, 77, .7);
   backdrop-filter: blur(6px);
   white-space: pre-wrap;
   overflow-wrap: anywhere;
   user-select: text;
   text-shadow: 0 1px 2px rgba(0,0,0,.35);
 }
-.ai-msg.user { align-self: flex-end; background: rgba(11, 31, 77, .72); }
+.ai-msg.user { align-self: flex-end; background: rgba(11, 31, 77, .85); }
 .ai-msg.assistant { align-self: flex-start; }
 .ai-msg.error { color: #ffd2d2; }
 .ai-msg.thinking { opacity: .85; font-style: italic; }

@@ -274,8 +274,20 @@ function paintFriendAvatars() {
   });
 }
 new MutationObserver(() => requestAnimationFrame(paintFriendAvatars)).observe(document.body, { childList: true, subtree: true });
+// Mode tampilan: terang / gelap / ikuti Windows
+let appearance = 'light';
+const darkQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+function applyAppearance(mode) {
+  appearance = ['light', 'dark', 'system'].includes(mode) ? mode : 'light';
+  const dark = appearance === 'dark' || (appearance === 'system' && !!darkQuery?.matches);
+  document.documentElement.classList.toggle('theme-dark', dark);
+}
+darkQuery?.addEventListener?.('change', () => { if (appearance === 'system') applyAppearance('system'); });
+applyAppearance('light');
+api.getSettings?.().then((st) => { if (st) applyAppearance(st.theme); }).catch(() => {});
+
 function applyTheme(s) {
-  if (s) window.balbulSfx?.setEnabled(s.uiSound !== false);
+  if (s) { window.balbulSfx?.setEnabled(s.uiSound !== false); applyAppearance(s.theme); }
   if (!s || !s.color || !window.balbulColor) return;
   myColor = s.color; syncMyColor();
   const t = window.balbulColor.theme(s.color);
@@ -390,6 +402,12 @@ function renderSettingsView() {
 
   $('#main').replaceChildren(
     h('div', { class: 'head' }, h('h1', {}, 'Pengaturan')),
+    settingRow('Tema tampilan', 'Pilih tampilan terang, gelap, atau ikuti pengaturan Windows.',
+      h('div', { class: 'theme-seg', role: 'radiogroup', 'aria-label': 'Tema tampilan' },
+        [['light', '☀️ Terang'], ['dark', '🌙 Gelap'], ['system', '💻 Ikuti Windows']].map(([value, label]) =>
+          h('button', { type: 'button', role: 'radio', 'aria-checked': String((s.theme || 'light') === value),
+            class: (s.theme || 'light') === value ? 'on' : '',
+            onclick: () => { if ((s.theme || 'light') !== value) { sfx('toggle-on', { force: true }); applyAppearance(value); api.setSettings({ theme: value }); } } }, label)))),
     settingRow('Tampilkan karakter', 'Karakter balBul melayang di desktop.', check('showCharacter')),
     settingRow('Mata & badan ikut kursor', 'balBul diam di tempat, tapi matanya melirik dan badannya condong ke arah kursor.', check('trackCursor')),
     settingRow('Warna balBul', 'Pilih warna bebas. Karakter, gelembung, tampilan ini, dan ikon chat ikut berubah.', colorCtl),
@@ -735,7 +753,7 @@ function renderAISide(){
     const label=[rem?`${rem} pengingat`:'',todo?`${todo} to-do`:''].filter(Boolean).join(' & ');
     return [bubble,h('button',{class:'ai-created',type:'button',onclick:()=>{sfx('select');view='all';render();}},`✅ ${label} ditambahkan · Lihat`)];
   }):[
-    h('div',{class:'ai-bubble assistant'},'Hai, aku balBul! 👋 Mau tanya apa? Aku juga bisa bikinin to-do atau reminder, misalnya:'),
+    h('div',{class:'ai-bubble assistant'},'Halo! Aku BalBul, asisten kecil desktopmu. Ada yang bisa aku bantu hari ini? 😊'),
     h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Ingatkan aku minum air setiap hari jam 10 pagi')},'💧 Ingatkan minum air tiap hari jam 10'),
     h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Tambahin to-do: bikin postingan Tahun Baru, deadline 25 Desember')},'📝 To-do postingan Tahun Baru'),
     h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Rekomendasi menu makan siang dong')},'🍜 Rekomendasi makan siang')];
