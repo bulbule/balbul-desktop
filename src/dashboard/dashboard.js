@@ -728,7 +728,13 @@ function renderChatView(){
 function plainAIText(text){return String(text||'').replace(/\*\*(.+?)\*\*/gs,'$1').replace(/__(.+?)__/gs,'$1').replace(/^#{1,6}\s+/gm,'').trim();}
 function renderAISide(){
   const box=$('#ai-side-messages');if(!box)return;
-  const nodes=aiMessages.length?aiMessages.map(m=>h('div',{class:'ai-bubble '+m.role},m.role==='assistant'?plainAIText(m.content):m.content)):[
+  const nodes=aiMessages.length?aiMessages.flatMap(m=>{
+    const bubble=h('div',{class:'ai-bubble '+m.role},m.role==='assistant'?plainAIText(m.content):m.content);
+    if(!m.created?.length)return [bubble];
+    const rem=m.created.filter(c=>c.kind==='reminder').length, todo=m.created.length-rem;
+    const label=[rem?`${rem} pengingat`:'',todo?`${todo} to-do`:''].filter(Boolean).join(' & ');
+    return [bubble,h('button',{class:'ai-created',type:'button',onclick:()=>{sfx('select');view='all';render();}},`✅ ${label} ditambahkan · Lihat`)];
+  }):[
     h('div',{class:'ai-bubble assistant'},'Hai, aku balBul! 👋 Mau tanya apa? Aku juga bisa bikinin to-do atau reminder, misalnya:'),
     h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Ingatkan aku minum air setiap hari jam 10 pagi')},'💧 Ingatkan minum air tiap hari jam 10'),
     h('button',{class:'ai-suggest',type:'button',onclick:()=>fillAISide('Tambahin to-do: bikin postingan Tahun Baru, deadline 25 Desember')},'📝 To-do postingan Tahun Baru'),
@@ -798,7 +804,8 @@ async function askBalbulCloud(message){
     if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
     const reply=plainAIText(data.reply);
     aiLastCreated=Array.isArray(data.created)?data.created.length:0;
-    aiMessages.push({role:'assistant',content:reply});
+    const createdItems=Array.isArray(data.created)?data.created:[];
+    aiMessages.push({role:'assistant',content:reply,created:createdItems.map(c=>({kind:c.kind==='reminder'?'reminder':'task'}))});
     // Tugas/reminder baru disimpan server ke Supabase; tarik sekarang supaya langsung muncul.
     if(Array.isArray(data.created)&&data.created.length&&accountTaskSyncReady)syncAccountTasks().catch(console.error);
     return reply;
@@ -943,6 +950,26 @@ function scheduleAccountTaskSync(before=tasks, after=tasks){
   for(const id of priorIds)if(!currentIds.has(id)&&known.has(id)){const key='balbul-desktop-task-deleted-v1-'+cloudUser.id;try{const removed=new Set(JSON.parse(localStorage.getItem(key)||'[]'));removed.add(id);localStorage.setItem(key,JSON.stringify([...removed]));}catch(_){}}
   clearTimeout(accountTaskSyncTimer);accountTaskSyncTimer=setTimeout(()=>syncAccountTasks().catch(err=>{console.error('Task sync failed:',err);cloudNotice('Tugas belum tersinkron. Coba lagi saat online.',true);}),250);
 }
+// Kirim satu tugas lokal ke Supabase.
+// Baris baru: INSERT. Baris yang sudah ada: UPDATE hanya kolom yang boleh diubah
+// (id/pemilik/tanggal dibuat dikunci database; upsert dengan kolom itu ditolak 403
+// dan dulu membuat seluruh sinkron berhenti, sehingga tugas dari web/BalBul tidak masuk).
+async function pushLocalTask(local, existsRemote){
+  const row=localTaskToRemote(local);
+  let error;
+  if(existsRemote){
+    const {id,owner_id,created_by,created_at,visibility,...patch}=row;
+    ({error}=await cloud.from('tasks').update(patch).eq('id',id).eq('owner_id',cloudUser.id));
+  }else{
+    ({error}=await cloud.from('tasks').insert(row));
+    if(error&&error.code==='23505'){ // sudah ada di server: perbarui saja
+      const {id,owner_id,created_by,created_at,visibility,...patch}=row;
+      ({error}=await cloud.from('tasks').update(patch).eq('id',id).eq('owner_id',cloudUser.id));
+    }
+  }
+  if(error){console.error('Sinkron tugas gagal untuk',local.id,error.code||'',error.message||error);return false;}
+  return true;
+}
 async function syncAccountTasks(){
   if(!accountTaskSyncReady||!cloudUser||!cloud)return;
   if(accountTaskSyncBusy){accountTaskSyncAgain=true;return;}
@@ -969,8 +996,8 @@ async function syncAccountTasks(){
     if(oldOwner===userId){
       const deleteIds=[...removed].filter(id=>remoteById.has(id));
       if(deleteIds.length){const {error:deleteError}=await cloud.from('tasks').delete().in('id',deleteIds).eq('owner_id',userId).eq('visibility','personal');if(deleteError)throw deleteError;deleteIds.forEach(id=>remoteById.delete(id));}
-      for(const local of localRows){const row=remoteById.get(local.id);if(!row){if(synced.has(local.id))continue;const {error:upError}=await cloud.from('tasks').upsert(localTaskToRemote(local),{onConflict:'id'});if(upError)throw upError;next.push(local);remoteById.set(local.id,localTaskToRemote(local));synced.add(local.id);continue;}
-        if(dateValue(local.updated_at)>dateValue(row.updated_at)){const {error:upError}=await cloud.from('tasks').upsert(localTaskToRemote(local),{onConflict:'id'});if(upError)throw upError;next.push(local);}
+      for(const local of localRows){const row=remoteById.get(local.id);if(!row){if(synced.has(local.id))continue;if(!(await pushLocalTask(local,false))){next.push(local);continue;}next.push(local);remoteById.set(local.id,localTaskToRemote(local));synced.add(local.id);continue;}
+        if(dateValue(local.updated_at)>dateValue(row.updated_at)){await pushLocalTask(local,true);next.push(local);}
         else next.push(remoteTaskToLocal(row,local));
         synced.add(local.id);remoteById.delete(local.id);
       }
@@ -978,7 +1005,7 @@ async function syncAccountTasks(){
     }else{
       // Account pertama pada perangkat ini: gabungkan data lokal dengan akun. Jika akun sebelumnya berbeda, jangan unggah tugas akun lama.
       if(hasAccountCache){const deleteIds=[...removed].filter(id=>remoteById.has(id));if(deleteIds.length){const {error:deleteError}=await cloud.from('tasks').delete().in('id',deleteIds).eq('owner_id',userId).eq('visibility','personal');if(deleteError)throw deleteError;deleteIds.forEach(id=>remoteById.delete(id));}}
-      for(const local of localRows){const row=remoteById.get(local.id);if(row){if(dateValue(local.updated_at)>dateValue(row.updated_at)){const {error:upError}=await cloud.from('tasks').upsert(localTaskToRemote(local),{onConflict:'id'});if(upError)throw upError;next.push(local);}else next.push(remoteTaskToLocal(row,local));remoteById.delete(local.id);synced.add(local.id);}else if(!oldOwner||hasAccountCache&&!synced.has(local.id)){const {error:upError}=await cloud.from('tasks').upsert(localTaskToRemote(local),{onConflict:'id'});if(upError)throw upError;next.push(local);synced.add(local.id);}}
+      for(const local of localRows){const row=remoteById.get(local.id);if(row){if(dateValue(local.updated_at)>dateValue(row.updated_at)){await pushLocalTask(local,true);next.push(local);}else next.push(remoteTaskToLocal(row,local));remoteById.delete(local.id);synced.add(local.id);}else if(!oldOwner||hasAccountCache&&!synced.has(local.id)){if(!(await pushLocalTask(local,false))){next.push(local);continue;}next.push(local);synced.add(local.id);}}
       for(const row of remoteById.values()){if(hasAccountCache&&synced.has(row.id))continue;next.push(remoteTaskToLocal(row,null));synced.add(row.id);}
     }
     if(oldOwner!==userId||JSON.stringify(localRows)!==JSON.stringify(next)){

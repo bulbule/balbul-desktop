@@ -544,3 +544,5 @@ body:not(.authenticated) #ai-side { display: none; }
 
 .chip.low, .chip.medium { display: none; } /* label hanya untuk prioritas penting */
 .task .body { min-width: 140px; }
+.ai-created { align-self: flex-start; margin-top: -2px; padding: 6px 11px; font: inherit; font-size: 12px; font-weight: 700; color: #166534; background: #dcfce7; border: 0; border-radius: 999px; cursor: pointer; }
+.ai-created:hover { filter: brightness(.96); }
