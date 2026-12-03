@@ -1,5 +1,15 @@
 # Changelog
 
+## v1.0.17 — 3 Desember 2026
+
+- **Tanya BalBul (AI):** klik sekali robot untuk membuka kolom chat, klik dua kali untuk membuka aplikasi. Jawaban dari Groq lewat Supabase Edge Function `balbul-chat` dengan sesi akun yang login; API key hanya tersimpan sebagai secret di server.
+- **Buat To-Do & Reminder lewat chat:** contoh "buat reminder sholat 5 waktu" atau "tambahin to-do, deadline 25 Desember". Data benar-benar disimpan ke tabel tugas yang sudah ada (atas nama akun, mengikuti aturan keamanan database), lalu muncul di desktop dan web. BalBul hanya mengonfirmasi setelah data tersimpan; di panel chat muncul tombol "✅ … ditambahkan · Lihat".
+- **Tampilan Dashboard baru:** sidebar dengan ikon, sapaan + ringkasan tugas, daftar tugas yang lebih bersih, dan panel **Tanya balBul** di kanan yang selalu tampil di semua halaman. Menu "Chat realtime" berganti nama menjadi **Pesan Teman**. Enter untuk kirim, Shift+Enter baris baru.
+- **Mode Terang / Gelap / Ikuti Windows** di Pengaturan.
+- **Efek suara UI sci-fi** (uisfx.com, lisensi CC0) untuk chat, klik menu, centang tugas, dll., dengan saklar "Efek suara UI" di Pengaturan. Bunyi pengingat dan pesan teman memakai suara notifikasi baru.
+- **Cek update manual** di Pengaturan: lihat versi terpasang, cek versi terbaru, lalu "Pasang & mulai ulang".
+- **Perbaikan sinkron tugas akun:** sebelumnya mengunggah tugas lokal memakai upsert yang ditolak database (403) sehingga seluruh sinkron berhenti dan tugas dari web/BalBul tidak masuk ke desktop. Sekarang tugas baru di-insert, perubahan hanya mengirim kolom yang boleh diubah, dan satu kegagalan tidak menghentikan sinkron.
+
 ## v1.0.16 — 24 November 2026
 
 - Perbaiki halaman Pesan di dashboard yang berkedip dan menghapus teks yang sedang diketik. Penyebabnya app terus menyambung ulang channel chat dan menggambar ulang halaman (log Supabase: ratusan error "Too many joins on this socket"). Sekarang channel chat tidak digabung ulang kalau sudah tersambung, halaman chat tidak digambar ulang oleh event latar belakang (sinkron tugas, timer), dan draft ketikan, isi pesan, fokus, serta posisi scroll dipertahankan kalaupun digambar ulang. Jeda sambung ulang tidak lagi di-reset oleh satu channel.
