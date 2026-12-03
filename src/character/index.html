@@ -36,6 +36,7 @@
       <form id="ai-form" autocomplete="off">
         <input id="ai-input" maxlength="4000" placeholder="Katakan atau perintahkan reminder..." aria-label="Pesan untuk BalBul">
         <button id="ai-send" type="submit" aria-label="Kirim">➤</button>
+        <button id="ai-clear" type="button" aria-label="Hapus percakapan" title="Hapus percakapan">🗑</button>
         <button id="ai-close" type="button" aria-label="Tutup chat">×</button>
       </form>
     </section>
@@ -45,6 +46,9 @@
         <div class="eye" id="eye-0"></div>
         <div class="eye" id="eye-1"></div>
         <div id="ai-ask" class="hidden" aria-hidden="true">?</div>
+        <div class="happy-eye" id="happy-0"></div>
+        <div class="happy-eye" id="happy-1"></div>
+        <div id="countdown" class="hidden" title="Klik 2x untuk berhenti"></div>
         <img id="share-box" class="hidden" src="../../assets/share/box.svg" alt="" draggable="false">
       </div>
     </div>

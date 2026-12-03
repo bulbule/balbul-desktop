@@ -2,7 +2,7 @@
 // Jembatan aman antara tampilan (HTML) dan "otak" aplikasi (main.js).
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const ALLOWED_EVENTS = ['tasks-changed', 'settings-changed', 'character:state', 'character:cursor', 'character:edge', 'character:placement', 'chat:open-conversation', 'chat:quick-reply', 'character:chat-message', 'character:share-received', 'share:ready', 'share:error', 'share:expired', 'share:closed', 'share:copied', 'share:pick-friend', 'receive:ready', 'receive:file', 'receive:error', 'receive:expired', 'receive:closed', 'update:state', 'ai:request'];
+const ALLOWED_EVENTS = ['tasks-changed', 'settings-changed', 'character:state', 'character:cursor', 'character:edge', 'character:placement', 'chat:open-conversation', 'chat:quick-reply', 'character:chat-message', 'character:share-received', 'share:ready', 'share:error', 'share:expired', 'share:closed', 'share:copied', 'share:pick-friend', 'receive:ready', 'receive:file', 'receive:error', 'receive:expired', 'receive:closed', 'update:state', 'ai:request', 'ai:clear'];
 
 contextBridge.exposeInMainWorld('balbul', {
   // penyimpanan sesi akun (terenkripsi oleh main process)
@@ -31,6 +31,7 @@ contextBridge.exposeInMainWorld('balbul', {
   // chat AI BalBul (robot -> dashboard -> Supabase)
   askBalbul: (message) => ipcRenderer.invoke('ai:ask', message),
   respondBalbul: (payload) => ipcRenderer.send('ai:respond', payload),
+  clearBalbulChat: () => ipcRenderer.send('ai:clear'),
 
   // update aplikasi
   getUpdateState: () => ipcRenderer.invoke('update:get-state'),

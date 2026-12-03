@@ -417,3 +417,54 @@ body.bubble-below #bubble::after { top: -7px; bottom: auto; }
 .qr-skeleton { border-color: rgba(255, 255, 255, .9); border-radius: 8px; }
 #share-friend, #share-download, #share-error button { text-shadow: none; box-shadow: 0 0 8px color-mix(in srgb, var(--accent) 35%, transparent); }
 #share-toast { background: rgba(17, 30, 37, .95); border: 1px solid color-mix(in srgb, var(--accent) 50%, transparent); }
+
+/* ---------- v1.0.18: tanda tanya, mata senyum, countdown ---------- */
+/* tanda tanya di dalam area kepala supaya tidak terpotong di tepi layar */
+#ai-ask { top: 3%; left: 72%; animation: ask-pop 2.5s ease-out both; }
+@keyframes ask-pop { 0% { opacity: 0; transform: translate(-50%, 6px) scale(.6); } 12% { opacity: 1; transform: translate(-50%, 0) scale(1.08); } 20% { transform: translate(-50%, 0) scale(1); } 80% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -4px); } }
+@media (prefers-reduced-motion: reduce) { #ai-ask { animation: none; } }
+
+/* mata ^ ^ : lengkung lembut (bukan runcing) */
+.happy-eye {
+  position: absolute;
+  display: none;
+  box-sizing: border-box;
+  pointer-events: none;
+  border-top: 4px solid var(--eye);
+  border-radius: 50% 50% 0 0 / 100% 100% 0 0;
+  filter: drop-shadow(0 0 3px var(--glow));
+  transition: transform .1s ease-out;
+}
+.happy-eye.on { display: block; animation: happy-eye-in .18s ease-out both; }
+@keyframes happy-eye-in { from { transform: scaleY(.2); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* countdown di atas kepala */
+#countdown {
+  position: absolute;
+  z-index: 3;
+  top: 1%;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+  color: #e2eef2;
+  background: rgba(17, 30, 37, .8);
+  border: 1px solid color-mix(in srgb, var(--accent) 70%, transparent);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 40%, transparent);
+  font: 800 13px/18px ui-monospace, "Cascadia Mono", Consolas, monospace;
+  cursor: pointer;
+}
+#countdown.hidden { display: none; }
+#countdown.ending { color: #04202c; background: var(--accent); animation: cd-pulse .5s steps(2, end) infinite; }
+@keyframes cd-pulse { 50% { scale: 1.08; } }
+.facing-left #countdown { transform: translateX(-50%) scaleX(-1); }
+body.dragging #countdown { display: none; }
+
+/* riwayat chat: sembunyikan panah scrollbar */
+#ai-log::-webkit-scrollbar { width: 5px; }
+#ai-log::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
+#ai-log::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
+#ai-log::-webkit-scrollbar-track { background: transparent; }
+#ai-clear { font-size: 13px !important; opacity: .8; }
+#ai-clear:hover { opacity: 1; }

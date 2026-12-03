@@ -957,6 +957,10 @@ ipcMain.handle('ai:ask', (_e, message) => {
     else send();
   });
 });
+ipcMain.on('ai:clear', (event) => {
+  if (!charWin || event.sender !== charWin.webContents) return;
+  if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('ai:clear');
+});
 ipcMain.on('ai:respond', (event, payload) => {
   if (!dashWin || event.sender !== dashWin.webContents) return;
   const done = aiPending.get(payload?.id);

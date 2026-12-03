@@ -832,6 +832,7 @@ async function askBalbulCloud(message){
     renderAISide();
   }
 }
+api.on('ai:clear',()=>{aiMessages=[];aiError='';renderAISide();});
 api.on('ai:request',async({id,message})=>{
   try{const reply=await askBalbulCloud(String(message||'').trim());api.respondBalbul({id,reply,created:aiLastCreated});}
   catch(error){api.respondBalbul({id,error:error?.message||'Balasan gagal dimuat.'});}
