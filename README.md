@@ -1,94 +1,99 @@
 # balBul Desktop Assistant
 
-Robot pixel art kecil yang melayang di desktop Windows kamu. Tugasnya: nyimpen to-do list, ngingetin deadline, dan ngomel kalau tugas kamu ditunda-tunda.
+Robot pixel art kecil yang melayang di desktop Windows/Mac kamu. Tugasnya: nyimpen to-do list, ngingetin deadline, ngobrol lewat **Tanya BalBul (AI)**, chat sama teman, dan ngomel kalau tugas kamu ditunda-tunda.
 
-## Fitur v1.0
+**Versi terbaru: v1.0.19** (desktop) · **Web app v1.3.0** — lihat [CHANGELOG](CHANGELOG.md)
 
-- Karakter floating, selalu di atas jendela lain, bisa digeser pakai mouse
-- 15 ekspresi (idle, happy, reminder, urgent, marah, thinking, working, proud, encourage, wait, sleep, AFK, lembur, error, offline) yang berubah sesuai kondisi tugas
-- To-do list: tambah, edit, hapus, centang selesai
-- Prioritas: Low, Medium, High, Urgent
-- **Tugas** (ada deadline): diingatkan sebelum deadline, dan balBul marah kalau telat
-- **Pengingat biasa** (tanpa deadline), misalnya "17.00 pulang ke MBS" atau "20.00 ke gym": balBul cuma ngingetin dengan santai, tidak pernah marah. Bisa diulang sekali saja, tiap hari, hari kerja, atau tiap minggu
-- Mata & badan balBul bisa mengikuti kursor (aktifkan di Pengaturan)
-- Notifikasi Windows + bubble chat dari balBul, ada tombol **Selesai** dan **Tunda 10 mnt**
-- Ringkasan hari ini (progress selesai / total)
-- Pengaturan: ukuran, transparansi, suara, jam tidur, kata semangat
-- Data tersimpan lokal di laptop (tanpa internet, tanpa akun)
+| | |
+|---|---|
+| ⬇️ Download installer | [Releases terbaru](https://github.com/bulbule/balbul-desktop/releases/latest) (`balBul-Setup.exe` untuk Windows) |
+| 🌐 Web app / HP | [bulbule.github.io/balbul-desktop](https://bulbule.github.io/balbul-desktop/) — bisa di-*Add to Home Screen* di iPhone/Android |
 
-## Cara menjalankan (pertama kali)
+## Fitur utama
+
+**Robot di desktop**
+- Karakter floating, selalu di atas jendela lain, bisa digeser sampai pojok layar (balon chat otomatis bergeser ke dalam)
+- 15 ekspresi (idle, happy, reminder, urgent, marah, thinking, working, proud, encourage, wait, sleep, AFK, lembur, error, offline)
+- Mata & badan bisa mengikuti kursor, warna balBul bisa diganti (ikut terlihat oleh teman)
+- Klik 1x robot = kolom chat **Tanya BalBul**, klik 2x = buka Dashboard
+- Countdown di atas kepala: ketik "countdown 5 menit", "timer 1 jam buat masak", atau "countdown sampai jam 15:30"
+
+**To-do & pengingat**
+- **Tugas** (ada deadline): diingatkan sebelum deadline, balBul marah kalau telat. Prioritas Low / Medium / High / Urgent
+- **Pengingat biasa** (mis. "17.00 pulang ke MBS"): diulang sekali, tiap hari, hari kerja, atau tiap minggu
+- Notifikasi Windows + balon chat dengan tombol **Oke**, **Selesai**, **Tunda 10 mnt**
+- Buat to-do/reminder dari HP atau web, robot di desktop langsung bilang "Oke, sudah kucatat …"
+
+**Tanya BalBul (AI)**
+- Chat ke balBul untuk bikin reminder & to-do, contoh: "buat reminder sholat 5 waktu" atau "tambahin to-do, deadline 25 Desember"
+- Ada di desktop dan menu **BalBul AI** di web app. Ketik "hapus chat" untuk mulai dari awal
+
+**Akun & teman**
+- Login akun (Supabase): tugas, pengingat, dan warna balBul sinkron antara desktop, web, dan HP (Realtime + sinkron cadangan tiap 45 detik)
+- **Pesan Teman**: tambah teman pakai kode teman, chat realtime dengan tanda terkirim / dibaca, notifikasi push ke HP
+- **BalBul Share**: drag file ke robot → muncul QR untuk dikirim ke teman
+- **BalBul Drop**: scan QR dari HP untuk kirim sampai 20 file ke laptop (masuk ke `Downloads/BalBul Drop`)
+
+**Lainnya**
+- Dashboard baru dengan sidebar, mode Terang / Gelap / Ikuti Windows, efek suara UI
+- Cek update di Pengaturan → **Pasang & mulai ulang**
+
+## Pasang (pengguna biasa)
+
+1. Buka [Releases terbaru](https://github.com/bulbule/balbul-desktop/releases/latest), download `balBul-Setup.exe`.
+2. Jalankan installer. Kalau muncul "Windows protected your PC", klik **More info → Run anyway** (aplikasinya belum ditandatangani).
+3. Buka balBul, daftar/masuk akun di Dashboard supaya data sinkron ke HP.
+4. Di HP: buka [web app](https://bulbule.github.io/balbul-desktop/), masuk dengan akun yang sama, lalu *Add to Home Screen*.
+
+Tombol **X** di Dashboard hanya menyembunyikan jendela, balBul tetap jalan supaya pengingat tetap bunyi. Untuk benar-benar keluar: klik kanan balBul → **Keluar**.
+
+## Jalankan dari kode (developer)
 
 Syarat: Node.js sudah terpasang (cek dengan `node -v`).
 
-1. Buka folder proyek ini di VS Code.
-2. Buka terminal: menu **Terminal → New Terminal**.
-3. Pasang bahan-bahannya (cukup sekali, butuh internet, agak lama):
-   ```
-   npm install
-   ```
-4. Jalankan balBul:
-   ```
-   npm start
-   ```
-
-Setelah jalan, balBul muncul di pojok kanan bawah layar. Klik dia untuk membuka dashboard. Klik kanan untuk menu. Ikon kecil di system tray (dekat jam) juga bisa dipakai membuka atau keluar.
-
-Tombol **X** di dashboard hanya menyembunyikan jendela, balBul tetap jalan supaya pengingat tetap bunyi. Untuk benar-benar keluar: klik kanan balBul → **Keluar**.
-
-## Jadikan aplikasi .exe (opsional)
-
-Supaya balBul bisa dipasang seperti aplikasi biasa dan jalan otomatis saat Windows nyala:
-
 ```
-npm run dist
+npm install     # sekali saja, butuh internet
+npm start       # jalankan balBul
+npm test        # jalankan tes
+npm run dist:win   # bikin installer Windows di folder dist/
+npm run dist:mac   # bikin installer Mac (.dmg), harus di Mac
 ```
 
-Hasilnya ada di folder `dist/` (file installer `balBul Setup ... .exe`). Windows mungkin menampilkan peringatan "SmartScreen" karena aplikasinya belum ditandatangani. Klik **More info → Run anyway**.
-
-Opsi **Jalan otomatis saat Windows nyala** di Pengaturan hanya berfungsi di versi .exe ini.
+Push ke `main` otomatis membangun installer Windows (GitHub Actions) dan men-deploy folder `web/` ke GitHub Pages.
 
 ## Kalau ada masalah
 
 | Masalah | Solusi |
 |---|---|
-| `npm` tidak dikenali | Tutup dan buka lagi VS Code, atau install ulang Node.js |
-| `npm install` error / lama sekali | Cek internet, lalu coba lagi. Kalau masih gagal, copy pesan errornya dan tanya Claude |
+| Link verifikasi email bilang "expired / invalid" | Link hanya bisa dipakai sekali dan ada batas waktunya. Coba langsung **Masuk**; kalau belum terverifikasi, daftar ulang untuk dapat link baru dan klik secepatnya |
 | Karakter tidak kelihatan | Klik ikon balBul di system tray → **Tampilkan karakter**, atau Pengaturan → **Reset posisi** |
-| Notifikasi tidak muncul | Cek Windows: Settings → System → Notifications, pastikan tidak dalam mode Focus/Do Not Disturb |
-| Mau lihat/hapus data | Data ada di `%APPDATA%\balbul-desktop\` (file `tasks.json` dan `settings.json`) |
+| Notifikasi tidak muncul | Windows: Settings → System → Notifications, pastikan tidak dalam mode Focus/Do Not Disturb |
+| Tugas dari HP belum masuk ke desktop | Pastikan login akun yang sama dan ada internet; desktop menarik ulang data tiap 45 detik |
+| `npm` tidak dikenali | Tutup dan buka lagi VS Code, atau install ulang Node.js |
+| Mau lihat/hapus data lokal | `%APPDATA%\balbul-desktop\` |
 
 ## Struktur proyek
 
 ```
 balbul-desktop/
-├─ assets/
-│  ├─ icon.png            # ikon aplikasi
-│  └─ sprites/            # 15 ekspresi karakter (PNG transparan)
+├─ assets/               # ikon, 15 sprite ekspresi, efek suara
 ├─ src/
-│  ├─ main.js             # otak: jendela, penyimpanan, pengingat, notifikasi
-│  ├─ preload.js          # jembatan aman antara tampilan dan otak
-│  ├─ character/          # tampilan karakter + bubble chat
-│  └─ dashboard/          # tampilan to-do list dan pengaturan
-└─ package.json
+│  ├─ main.js            # otak: jendela, penyimpanan, pengingat, sinkron, share
+│  ├─ preload.js         # jembatan aman antara tampilan dan otak
+│  ├─ character/         # robot + balon chat + Tanya BalBul
+│  └─ dashboard/         # Dashboard, akun, Pesan Teman, Pengaturan
+├─ web/                  # web app (GitHub Pages)
+├─ supabase/
+│  ├─ functions/         # balbul-chat (AI via Groq), push (notifikasi HP)
+│  └─ migrations/        # tabel & aturan keamanan database (RLS)
+├─ resources/cloudflared # untuk BalBul Share / Drop
+└─ test/
 ```
 
-## Struktur data tugas
-
-Dibuat sama dengan rencana tabel Supabase, supaya nanti gampang dipindah ke cloud.
-
-| Field | Isi |
-|---|---|
-| `id` | UUID |
-| `title` | judul tugas |
-| `description` | catatan (boleh kosong) |
-| `priority` | `low` / `medium` / `high` / `urgent` |
-| `status` | `pending` / `done` |
-| `deadline` | waktu deadline (boleh kosong) |
-| `reminder_at` | waktu pengingat (boleh kosong) |
-| `created_at`, `updated_at` | waktu dibuat dan diubah |
+API key AI hanya disimpan sebagai secret di Supabase, tidak pernah ada di kode. Web app hanya memakai publishable key, keamanan data dijaga oleh RLS database.
 
 ## Rencana berikutnya
 
-- Sinkronisasi ke Supabase (login + tabel `tasks`) supaya data ada di banyak perangkat
-- Animasi multi-frame (sekarang tiap ekspresi satu gambar dengan gerakan CSS)
-- Tugas berulang (harian / mingguan)
+- Tugas bersama dengan teman lewat chat
+- Installer Mac resmi di Releases
+- Animasi multi-frame

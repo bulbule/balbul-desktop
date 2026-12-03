@@ -175,7 +175,7 @@ supabase.auth.onAuthStateChange(async (event, session) => {
 const { data: initial } = await supabase.auth.getSession();
 if (recovering) { startRecovery(); }
 else if (initial.session?.user?.email_confirmed_at) { try { await enterApp(initial.session.user); } catch (e) { notice(e.message, true); } }
-if (location.hash.includes('error_description')) notice(decodeURIComponent(location.hash.split('error_description=')[1]?.replaceAll('+',' ') || 'Verifikasi gagal.'), true);
+if (location.hash.includes('error_description')) { const expired=/error_code=otp_expired/.test(location.hash); showAuthMode('login'); notice(expired ? 'Link verifikasi sudah kedaluwarsa atau sudah pernah dipakai. Coba langsung Masuk; kalau belum terverifikasi, daftar ulang untuk dapat link baru.' : decodeURIComponent(location.hash.split('error_description=')[1]?.split('&')[0].replaceAll('+',' ') || 'Verifikasi gagal.'), true); try{history.replaceState(null,'',location.pathname);}catch(_){} }
 
 $('#copyCode').addEventListener('click', async () => { await navigator.clipboard.writeText(profile.friend_code); $('#copyCode').textContent='✓'; setTimeout(()=>{$('#copyCode').innerHTML=ICON_COPY;},1200); });
 
