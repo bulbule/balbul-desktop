@@ -32,6 +32,7 @@ const DEFAULT_SETTINGS = {
   size: 150, // ukuran karakter (px)
   opacity: 100, // transparansi karakter (30-100)
   sound: true,
+  uiSound: true, // efek suara UI sci-fi (klik, chat, dll)
   showCharacter: true,
   quietStart: '22:00', // jam tidur balBul
   quietEnd: '06:00',
@@ -273,6 +274,7 @@ function sanitizeSettings(p) {
   if ('size' in p) out.size = num(p.size, 100, 260);
   if ('opacity' in p) out.opacity = num(p.opacity, 30, 100);
   if ('sound' in p) out.sound = !!p.sound;
+  if ('uiSound' in p) out.uiSound = !!p.uiSound;
   if ('showCharacter' in p) out.showCharacter = !!p.showCharacter;
   if ('autoStart' in p) out.autoStart = !!p.autoStart;
   if ('trackCursor' in p) out.trackCursor = !!p.trackCursor;
@@ -912,7 +914,7 @@ ipcMain.on('ai:respond', (event, payload) => {
   if (!done) return;
   aiPending.delete(payload.id);
   done(typeof payload.reply === 'string'
-    ? { reply: payload.reply }
+    ? { reply: payload.reply, created: Number(payload.created) || 0 }
     : { error: typeof payload.error === 'string' ? payload.error : 'Balasan gagal dimuat.' });
 });
 

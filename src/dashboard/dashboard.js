@@ -1,5 +1,7 @@
 'use strict';
 const api = window.balbul;
+const sfx = (name, opts) => window.balbulSfx?.play(name, opts);
+let aiLastCreated = 0;
 const ShareCard = window.BalbulShareCard;
 
 const PRIORITY_RANK = { urgent: 0, high: 1, medium: 2, low: 3 };
@@ -33,7 +35,7 @@ function saveUnreadChats(){localStorage.setItem(unreadStorageKey(),JSON.stringif
 function updateChatUnread(id,on){if(on)unreadChats[id]=true;else delete unreadChats[id];saveUnreadChats();if(view==='chat')refreshChatList();updateChatNavDot();}
 function updateChatNavDot(){const nav=$('#nav [data-view="chat"]');if(!nav)return;let dot=nav.querySelector('.unread-dot');const has=Object.keys(unreadChats).length>0;if(has&&!dot){dot=h('i',{class:'unread-dot','aria-label':'Pesan belum dibaca'});nav.append(dot);}else if(!has&&dot)dot.remove();}
 let audioContext=null;
-function playIncomingSound(){if(!soundEnabled)return;try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;audioContext ||= new Ctx();if(audioContext.state==='suspended')audioContext.resume();const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='sine';osc.frequency.setValueAtTime(880,audioContext.currentTime);osc.frequency.exponentialRampToValueAtTime(660,audioContext.currentTime+.12);gain.gain.setValueAtTime(.0001,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(.08,audioContext.currentTime+.015);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.2);osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.21);}catch(_){}}
+function playIncomingSound(){if(!soundEnabled)return;if(window.balbulSfx){sfx('mention',{force:true});return;}try{const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;audioContext ||= new Ctx();if(audioContext.state==='suspended')audioContext.resume();const osc=audioContext.createOscillator(),gain=audioContext.createGain();osc.type='sine';osc.frequency.setValueAtTime(880,audioContext.currentTime);osc.frequency.exponentialRampToValueAtTime(660,audioContext.currentTime+.12);gain.gain.setValueAtTime(.0001,audioContext.currentTime);gain.gain.exponentialRampToValueAtTime(.08,audioContext.currentTime+.015);gain.gain.exponentialRampToValueAtTime(.0001,audioContext.currentTime+.2);osc.connect(gain);gain.connect(audioContext.destination);osc.start();osc.stop(audioContext.currentTime+.21);}catch(_){}}
 function toggleChatSound(){soundEnabled=!soundEnabled;localStorage.setItem('balbul-chat-sound',soundEnabled?'on':'off');updateSoundButton();if(soundEnabled)playIncomingSound();}
 function updateSoundButton(){const b=$('#desktop-chat-sound');if(b){b.textContent=soundEnabled?'♫ Bunyi aktif':'♫ Bunyi mati';b.classList.toggle('sound-off',!soundEnabled);b.setAttribute('aria-pressed',String(soundEnabled));}}
 function receiveDesktopIncoming(message){
@@ -172,7 +174,7 @@ function whenLabel(t) {
 function taskRow(t) {
   const meta = [isReminder(t) ? 'Pengingat' : 'Tugas', t.description || null].filter(Boolean).join(' · ');
   return h('div', { class: `task ${t.status}${isReminder(t) ? ' is-reminder' : ''}` },
-    h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': 'Tandai selesai', onchange: () => api.toggleTask(t.id) }),
+    h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': 'Tandai selesai', onchange: (e) => { sfx(e.target.checked ? 'check' : 'uncheck'); api.toggleTask(t.id); } }),
     h('div', { class: 'body' },
       h('div', { class: 'title' }, t.title),
       h('div', { class: 'desc' }, meta)),
@@ -184,7 +186,7 @@ function taskRow(t) {
         class: 'icon-btn del',
         type: 'button',
         title: 'Hapus',
-        onclick: () => { if (confirm(`Hapus "${t.title}"?`)) api.deleteTask(t.id); },
+        onclick: () => { if (confirm(`Hapus "${t.title}"?`)) { sfx('delete'); api.deleteTask(t.id); } },
       }, 'Hapus')));
 }
 
@@ -273,6 +275,7 @@ function paintFriendAvatars() {
 }
 new MutationObserver(() => requestAnimationFrame(paintFriendAvatars)).observe(document.body, { childList: true, subtree: true });
 function applyTheme(s) {
+  if (s) window.balbulSfx?.setEnabled(s.uiSound !== false);
   if (!s || !s.color || !window.balbulColor) return;
   myColor = s.color; syncMyColor();
   const t = window.balbulColor.theme(s.color);
@@ -365,7 +368,7 @@ function renderSettingsView() {
     onchange: (e) => api.setSettings({ opacity: Number(e.target.value) }),
   });
   const check = (key) => h('input', {
-    type: 'checkbox', checked: !!s[key], onchange: (e) => api.setSettings({ [key]: e.target.checked }),
+    type: 'checkbox', checked: !!s[key], onchange: (e) => { sfx(e.target.checked ? 'toggle-on' : 'toggle-off', { force: true }); api.setSettings({ [key]: e.target.checked }); },
   });
   const time = (key) => h('input', {
     type: 'time', value: s[key], onchange: (e) => { if (e.target.value) api.setSettings({ [key]: e.target.value }); },
@@ -394,7 +397,8 @@ function renderSettingsView() {
     settingRow('Transparansi', null, [opacity, opacityVal]),
     settingRow('Posisi karakter', 'Tarik karakter dengan mouse untuk memindahkan.',
       h('button', { class: 'icon-btn', type: 'button', onclick: () => api.setSettings({ x: null, y: null }) }, 'Reset posisi')),
-    settingRow('Suara notifikasi', null, check('sound')),
+    settingRow('Suara notifikasi', 'Bunyi saat pengingat, pesan teman, atau file masuk.', check('sound')),
+    settingRow('Efek suara UI', 'Suara sci-fi halus saat klik, ngobrol dengan balBul, dan centang tugas.', check('uiSound')),
     settingRow('Kata semangat', 'balBul sesekali menyemangati kalau masih ada tugas.', encourage),
     settingRow('Jam tidur balBul', 'Saat jam ini balBul tidur (pengingat tetap bunyi).', [time('quietStart'), '–', time('quietEnd')]),
     settingRow('Jalan otomatis saat Windows nyala', 'Hanya berfungsi di versi .exe hasil build (npm run dist).', check('autoStart')),
@@ -436,6 +440,7 @@ function setKind(kind, resetPriority) {
 }
 
 function openForm(task, kind) {
+  sfx('expand');
   editingId = task ? task.id : null;
   const k = task ? (isReminder(task) ? 'reminder' : 'task') : (kind || 'task');
   $('#form-title').textContent = `${task ? 'Edit' : 'Tambah'} ${k === 'reminder' ? 'Pengingat' : 'Tugas'}`;
@@ -475,7 +480,7 @@ $('#seg').addEventListener('click', (e) => {
 fRemind.addEventListener('change', () => {
   $('#custom-wrap').classList.toggle('hidden', fRemind.value !== 'custom');
 });
-$('#btn-cancel').addEventListener('click', () => dlg.close());
+$('#btn-cancel').addEventListener('click', () => { sfx('collapse'); dlg.close(); });
 
 $('#form').addEventListener('submit', async (e) => {
   e.preventDefault();
@@ -510,6 +515,7 @@ $('#form').addEventListener('submit', async (e) => {
 
   if (editingId) await api.updateTask(editingId, data);
   else await api.addTask(data);
+  sfx('success');
   dlg.close();
 });
 
@@ -517,6 +523,7 @@ $('#form').addEventListener('submit', async (e) => {
 $('#nav').addEventListener('click', (e) => {
   const btn = e.target.closest('button[data-view]');
   if (!btn) return;
+  if (btn.dataset.view !== view) sfx('select');
   view = btn.dataset.view;
   render();
 });
@@ -740,9 +747,9 @@ async function sendAISide(event){
   const message=input?.value.trim();
   if(!message||aiBusy)return;
   if(!cloud||!cloudUser){aiError='Masuk ke akun balBul dulu untuk ngobrol.';renderAISide();return;}
-  input.value='';autoSizeAIInput();
-  try{await askBalbulCloud(message);}
-  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderAISide();}
+  input.value='';autoSizeAIInput();sfx('send');
+  try{await askBalbulCloud(message);sfx(aiLastCreated?'reward':'receive');}
+  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderAISide();sfx('error');}
   finally{input.focus();}
 }
 $('#ai-side-form')?.addEventListener('submit',sendAISide);
@@ -773,7 +780,7 @@ async function askBalbulCloud(message){
   if(aiBusy)throw new Error('BalBul lagi jawab pertanyaan lain. Tunggu sebentar ya.');
   const history=buildBalbulAIHistory(message.length);
   aiMessages.push({role:'user',content:message});
-  aiBusy=true;aiError='';
+  aiBusy=true;aiError='';aiLastCreated=0;
   renderAISide();
   try{
     const {data:sessionData,error:sessionError}=await cloud.auth.getSession();
@@ -790,6 +797,7 @@ async function askBalbulCloud(message){
     }
     if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
     const reply=plainAIText(data.reply);
+    aiLastCreated=Array.isArray(data.created)?data.created.length:0;
     aiMessages.push({role:'assistant',content:reply});
     // Tugas/reminder baru disimpan server ke Supabase; tarik sekarang supaya langsung muncul.
     if(Array.isArray(data.created)&&data.created.length&&accountTaskSyncReady)syncAccountTasks().catch(console.error);
@@ -800,7 +808,7 @@ async function askBalbulCloud(message){
   }
 }
 api.on('ai:request',async({id,message})=>{
-  try{api.respondBalbul({id,reply:await askBalbulCloud(String(message||'').trim())});}
+  try{const reply=await askBalbulCloud(String(message||'').trim());api.respondBalbul({id,reply,created:aiLastCreated});}
   catch(error){api.respondBalbul({id,error:error?.message||'Balasan gagal dimuat.'});}
 });
 async function openDirectChat(person,button){

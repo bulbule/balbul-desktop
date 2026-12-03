@@ -110,6 +110,7 @@ function scheduleBlink() {
 scheduleBlink();
 
 function applySettings(s) {
+  window.balbulSfx?.setEnabled(s.uiSound !== false);
   size = s.size;
   document.documentElement.style.setProperty('--size', `${s.size}px`);
   stage.style.opacity = String(s.opacity / 100);
@@ -249,24 +250,9 @@ function showBubble(text, ttl, taskId, kind) {
 }
 
 // ---------- suara ----------
-let audio = null;
-function beep() {
-  try {
-    audio = audio || new AudioContext();
-    const t = audio.currentTime;
-    [880, 1175].forEach((freq, i) => {
-      const osc = audio.createOscillator();
-      const gain = audio.createGain();
-      osc.type = 'square';
-      osc.frequency.value = freq;
-      gain.gain.setValueAtTime(0.05, t + i * 0.12);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.12 + 0.1);
-      osc.connect(gain).connect(audio.destination);
-      osc.start(t + i * 0.12);
-      osc.stop(t + i * 0.12 + 0.11);
-    });
-  } catch (_) { /* suara opsional */ }
-}
+const sfx = (name, opts) => window.balbulSfx?.play(name, opts);
+// Bunyi pengingat/notifikasi: diatur saklar "Suara notifikasi", jadi selalu diputar di sini.
+function beep(name = 'notification') { sfx(name, { force: true }); }
 
 // ---------- event dari main.js ----------
 api.on('character:state', (p) => {
@@ -293,7 +279,7 @@ api.on('character:chat-message', (message) => {
   chatLine.append(chatIcon, chatTxt);
   bubbleText.replaceChildren(chatLine);
   bubbleActions.classList.add('hidden'); replyForm.classList.remove('hidden'); bubble.classList.remove('hidden');
-  look = { x: 0, y: -0.85 }; applyLook(); beep();
+  look = { x: 0, y: -0.85 }; applyLook(); beep('mention');
   bubbleTimer = setTimeout(hideBubble, 30000);
 });
 api.on('share:ready', (share) => {
@@ -336,7 +322,7 @@ api.on('character:share-received', (share) => {
   shareQr.src=card.qr;shareQr.classList.remove('hidden');shareFriend.classList.add('hidden');shareDownload.classList.remove('hidden');
   shareCountdown.classList.remove('hidden');shareWarning.classList.add('hidden');shareBox.classList.remove('hidden');
   setShareAnimation('share-receive');setState('share_receive');setInteractive(true);
-  updateShareCountdown();shareCountdownTimer=setInterval(updateShareCountdown,1000);beep();
+  updateShareCountdown();shareCountdownTimer=setInterval(updateShareCountdown,1000);beep('receive');
 });
 api.on('share:copied', () => {
   shareTitle.textContent = 'Link disalin!';
@@ -452,6 +438,7 @@ img.addEventListener('pointermove', (e) => {
     drag.moved = true;
     document.body.classList.add('dragging'); // balon disembunyikan selama diseret (jendela dikecilkan)
     api.dragStart();
+    sfx('drag-start');
     pumpDragFrames();
   }
   document.body.classList.toggle('facing-left', dx < -2);
@@ -472,6 +459,7 @@ function finishCharacterDrag() {
   setState(currentState);
   if (moved) {
     api.dragEnd();
+    sfx('drop');
     setInteractive(false);
   } else {
     // Kursor masih di atas robot: tetap tangkap klik supaya klik kedua (double-click)
@@ -497,11 +485,12 @@ btnDone.addEventListener('click', () => {
   if (bubbleInfo) {
     if (bubbleInfo.kind === 'reminder') api.ackTask(bubbleInfo.taskId);
     else api.toggleTask(bubbleInfo.taskId);
+    sfx('complete');
   }
   hideBubble();
 });
 document.getElementById('btn-snooze').addEventListener('click', () => {
-  if (bubbleInfo) api.snoozeTask(bubbleInfo.taskId, 10);
+  if (bubbleInfo) { api.snoozeTask(bubbleInfo.taskId, 10); sfx('queued'); }
   hideBubble();
 });
 
@@ -526,7 +515,8 @@ function handleCharacterClick() {
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
-    if (aiOpen) closeAIChat();
+    if (aiOpen) closeAIChat({ silent: true });
+    sfx('wake');
     api.clickCharacter();
     return;
   }
@@ -545,6 +535,7 @@ function openAIChat() {
   if (shareMode !== 'idle') return; // jangan menimpa QR Share yang sedang tampil
   if (!incomingChat) hideBubble();
   aiOpen = true;
+  sfx('open');
   document.body.classList.add('ai-open');
   aiChat.classList.remove('hidden');
   aiAsk.classList.remove('hidden');
@@ -553,7 +544,8 @@ function openAIChat() {
   aiLog.scrollTop = aiLog.scrollHeight;
 }
 
-function closeAIChat() {
+function closeAIChat({ silent = false } = {}) {
+  if (aiOpen && !silent) sfx('close');
   aiOpen = false;
   document.body.classList.remove('ai-open');
   aiChat.classList.add('hidden');
@@ -590,14 +582,15 @@ aiForm.addEventListener('submit', async (event) => {
   if (!message || aiWaiting) return;
   aiInput.value = '';
   addAIMessage('user', message);
+  sfx('send');
   const thinking = addAIMessage('assistant', 'BalBul lagi mikir…', 'thinking');
   setAIWaiting(true);
   let result;
   try { result = await api.askBalbul(message); }
   catch (_) { result = { error: 'Balasan gagal dimuat. Coba lagi ya.' }; }
   thinking.remove();
-  if (result?.reply) addAIMessage('assistant', plainAIText(result.reply));
-  else addAIMessage('assistant', result?.error || 'Balasan gagal dimuat. Coba lagi ya.', 'error');
+  if (result?.reply) { addAIMessage('assistant', plainAIText(result.reply)); sfx(result.created > 0 ? 'reward' : 'receive'); }
+  else { addAIMessage('assistant', result?.error || 'Balasan gagal dimuat. Coba lagi ya.', 'error'); sfx('error'); }
   setAIWaiting(false);
   if (aiOpen) aiInput.focus();
 });
