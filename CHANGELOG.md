@@ -6,6 +6,7 @@
 - **Tampilan notifikasi baru:** semua balon di robot (pengingat, deadline, chat teman, BalBul Drop) memakai gaya chat Tanya BalBul: panel navy agak transparan, garis tipis warna balBul yang menyala lembut.
 - **BalBul Drop banyak file:** drag sampai 20 file sekaligus ke robot. QR sekarang membuka halaman **BalBul Drop** berisi daftar file, lalu tiap file di-download satu per satu (tidak langsung mengunduh).
 - **Chat robot:** tanda tanya di kepala hanya muncul ±2,5 detik saat chat dibuka (dan tidak lagi terpotong di tepi layar). Saat BalBul selesai menjawab, matanya jadi senyum ^ ^ sebentar. Tombol 🗑 dan perintah "hapus chat" untuk menghapus percakapan (ikut terhapus di Dashboard). Panah scrollbar di riwayat chat disembunyikan.
+- **Keamanan:** jendela robot & Dashboard tidak bisa lagi berpindah halaman atau membuka jendela baru (misalnya file yang tidak sengaja di-drop di luar robot).
 - **Countdown:** ketik di chat robot "countdown 5 menit", "hitung mundur 30 detik", "timer 1 jam buat masak", atau "countdown sampai jam 15:30". Timer tampil di atas kepala BalBul, berbunyi saat habis. Klik 2x timer atau ketik "stop countdown" untuk berhenti.
 
 ## v1.0.17 — 3 Desember 2026

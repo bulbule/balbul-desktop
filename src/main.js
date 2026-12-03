@@ -115,6 +115,14 @@ function writeJson(file, data) {
   }
 }
 
+// Keamanan: jendela app tidak boleh pindah ke situs lain atau membuka jendela baru.
+// Tautan luar tetap dibuka lewat app:open-external-link (browser biasa).
+function lockNavigation(win) {
+  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
+  // Juga mencegah jendela "pindah" ke file yang tidak sengaja di-drop di luar robot.
+  win.webContents.on('will-navigate', (event) => event.preventDefault());
+}
+
 function broadcast(channel, payload) {
   for (const win of [charWin, dashWin]) {
     if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
@@ -593,6 +601,7 @@ function createCharacterWindow({ firstRun = false } = {}) {
   });
   charWin.setAlwaysOnTop(true, 'screen-saver');
   charWin.setIgnoreMouseEvents(true, { forward: true });
+  lockNavigation(charWin);
   charWin.loadFile(path.join(__dirname, 'character', 'index.html'));
   charWin.once('ready-to-show', () => {
     if (settings.showCharacter) charWin.showInactive();
@@ -646,6 +655,7 @@ function showDashboard({ silent = false } = {}) {
     },
   });
   dashWin.setMenu(null);
+  lockNavigation(dashWin);
   dashWin.loadFile(path.join(__dirname, 'dashboard', 'index.html'));
   dashWin.once('ready-to-show', () => { if (!silent && dashWin && !dashWin.isDestroyed()) dashWin.show(); });
   // tombol X hanya menyembunyikan, balBul tetap jalan di tray
