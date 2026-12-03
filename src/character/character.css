@@ -466,5 +466,3 @@ body.dragging #countdown { display: none; }
 #ai-log::-webkit-scrollbar-button { display: none; width: 0; height: 0; }
 #ai-log::-webkit-scrollbar-thumb { border-radius: 999px; background: color-mix(in srgb, var(--accent) 45%, transparent); }
 #ai-log::-webkit-scrollbar-track { background: transparent; }
-#ai-clear { font-size: 13px !important; opacity: .8; }
-#ai-clear:hover { opacity: 1; }

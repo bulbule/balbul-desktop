@@ -725,4 +725,3 @@ function handleLocalCommand(message) {
   sfx('reward'); showHappyEyes(1800);
   return true;
 }
-document.getElementById('ai-clear').addEventListener('click', () => { clearAIChat(); sfx('close'); aiInput.focus(); });
