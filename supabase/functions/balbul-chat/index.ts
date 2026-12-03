@@ -95,7 +95,7 @@ const REPEAT_LABEL: Record<Repeat, string> = {
 };
 
 // ---------- prompt & tool ----------
-function systemPrompt(nowLabel: string, tzLabel: string): string {
+function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[]): string {
   return [
     "Kamu adalah BalBul, robot pixel art kecil yang tinggal di desktop pengguna dan jadi teman yang ramah.",
     "Bicara santai dan personal dalam Bahasa Indonesia (pakai 'aku' dan 'kamu'), singkat, jelas, dan praktis, kecuali pengguna meminta bahasa lain.",
@@ -110,7 +110,11 @@ function systemPrompt(nowLabel: string, tzLabel: string): string {
     "- Jadwal sholat 5 waktu: buat 5 reminder harian terpisah (Subuh, Dzuhur, Ashar, Maghrib, Isya) dengan perkiraan jam untuk Jakarta (Subuh 04:20, Dzuhur 11:50, Ashar 15:15, Maghrib 17:55, Isya 19:10) kecuali pengguna menyebut kota atau jam lain.",
     "- Kalau pengguna minta pesan unik atau emoji, taruh di title (maks 200 karakter) atau description.",
     "- Kalau info penting kurang (misal reminder tanpa waktu sama sekali), tanya dulu, jangan panggil tool.",
-    "Kamu TIDAK BISA mengubah atau menghapus tugas, membuat tugas bersama teman, atau mengirim pesan ke teman. Untuk itu, bilang fiturnya masih disiapkan dan arahkan ke menu di aplikasi.",
+    "PROYEK (folder): kalau pengguna menyebut acara/proyek dengan beberapa tugas (misal 'proyek milad Malika: edit video, desain poster'), isi field project di create_items: name (nama proyek), emoji (1 emoji yang cocok), deadline_local (YYYY-MM-DDTHH:mm, opsional). Semua item di panggilan itu masuk ke proyek tersebut. Satu panggilan = satu proyek.",
+    "- Kalau pengguna mau menambah ke proyek yang sudah ada, pakai nama persis dari daftar proyek di bawah. Kalau tidak menyebut proyek, jangan isi field project.",
+    "- Boleh membuat proyek kosong (items kosong) kalau pengguna hanya minta dibuatkan foldernya.",
+    `Proyek pengguna saat ini: ${projectNames.length ? projectNames.join(", ") : "(belum ada)"}.`,
+    "Kamu TIDAK BISA mengubah atau menghapus tugas/proyek, mengajak teman ke proyek, atau mengirim pesan ke teman. Untuk mengajak teman, arahkan ke menu Reminder > pilih proyek > Ajak teman.",
     "Jangan pernah mengaku sudah membuat sesuatu kecuali hasil tool menyatakan berhasil.",
   ].join("\n");
 }
@@ -119,13 +123,23 @@ const TOOLS = [{
   type: "function",
   function: {
     name: "create_items",
-    description: "Simpan To-Do (task) dan/atau Reminder ke daftar pribadi pengguna.",
+    description: "Simpan To-Do (task) dan/atau Reminder ke daftar pengguna, opsional di dalam sebuah proyek (folder).",
     parameters: {
       type: "object",
       properties: {
+        project: {
+          type: "object",
+          description: "Opsional. Proyek/folder tujuan. Kalau namanya sama dengan proyek yang sudah ada, item masuk ke sana; kalau belum ada, proyek baru dibuat.",
+          properties: {
+            name: { type: "string" },
+            emoji: { type: "string" },
+            deadline_local: { type: "string", description: "Deadline proyek, YYYY-MM-DDTHH:mm jam lokal" },
+          },
+          required: ["name"],
+        },
         items: {
           type: "array",
-          minItems: 1,
+          minItems: 0,
           maxItems: MAX_ITEMS,
           items: {
             type: "object",
@@ -146,6 +160,13 @@ const TOOLS = [{
     },
   },
 }];
+
+type ProjectRow = { id: string; title: string; emoji: string; deadline: string | null };
+
+function sameName(a: string, b: string): boolean {
+  const n = (v: string) => v.toLowerCase().replace(/^proyek\s+/, "").replace(/\s+/g, " ").trim();
+  return n(a) === n(b);
+}
 
 async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none") {
   const response = await fetch(GROQ_URL, {
@@ -170,7 +191,7 @@ async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" 
 
 type CreatedItem = { id: string; kind: "task" | "reminder"; title: string; when: string; repeat: Repeat };
 
-function buildRows(rawItems: unknown, userId: string, offset: number) {
+function buildRows(rawItems: unknown, userId: string, offset: number, projectId: string | null) {
   const rows: Record<string, unknown>[] = [];
   const created: CreatedItem[] = [];
   const problems: string[] = [];
@@ -221,6 +242,7 @@ function buildRows(rawItems: unknown, userId: string, offset: number) {
       created_at: nowIso,
       updated_at: nowIso,
       completed_at: null,
+      project_id: projectId,
     });
     created.push({ id, kind, title, when: whenLabel(dueAt ?? reminderAt, offset), repeat });
   }
@@ -280,10 +302,22 @@ Deno.serve(async (req: Request) => {
     normalizedHistory.push({ role: item.role, content: item.content.trim() });
   }
 
+  // Klien atas nama pengguna (RLS tetap berlaku), bukan service role.
+  const db = createClient(supabaseUrl, anonKey, {
+    global: { headers: { Authorization: authHeader! } },
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+  let userProjects: ProjectRow[] = [];
+  let projectsReady = true;
+  {
+    const { data, error } = await db.from("projects").select("id,title,emoji,deadline").eq("archived", false).order("created_at").limit(50);
+    if (error) projectsReady = false; else userProjects = (data ?? []) as ProjectRow[];
+  }
+
   const offset = clampOffset(requestBody?.tz_offset_minutes);
   const tzName = typeof requestBody?.timezone === "string" ? requestBody.timezone.slice(0, 60) : "Asia/Jakarta";
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName) },
+    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName, projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : []) },
     ...normalizedHistory,
     { role: "user", content: message.trim() },
   ];
@@ -300,17 +334,31 @@ Deno.serve(async (req: Request) => {
       return json({ reply, created: [] });
     }
 
-    let args: { items?: unknown } = {};
+    let args: { items?: unknown; project?: { name?: unknown; emoji?: unknown; deadline_local?: unknown } } = {};
     try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
-    const { rows, created, problems } = buildRows(args.items, userId, offset);
 
+    // Proyek tujuan: pakai yang sudah ada (nama sama) atau buat baru.
+    let project: { id: string; title: string; emoji: string; isNew: boolean; deadline: string } | null = null;
     let saveError = false;
-    if (rows.length) {
-      // Simpan atas nama pengguna (RLS tetap berlaku), bukan service role.
-      const db = createClient(supabaseUrl, anonKey, {
-        global: { headers: { Authorization: authHeader! } },
-        auth: { persistSession: false, autoRefreshToken: false },
-      });
+    const projectName = typeof args.project?.name === "string" ? args.project.name.trim().slice(0, 120) : "";
+    if (projectName && projectsReady) {
+      const cleanName = projectName.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").trim() || projectName;
+      const existing = userProjects.find((p) => sameName(p.title, cleanName));
+      if (existing) {
+        project = { id: existing.id, title: existing.title, emoji: existing.emoji, isNew: false, deadline: existing.deadline ? whenLabel(new Date(existing.deadline), offset) : "" };
+      } else {
+        const emoji = typeof args.project?.emoji === "string" && args.project.emoji.trim() ? args.project.emoji.trim().slice(0, 8) : "📁";
+        const deadline = args.project?.deadline_local ? localToUtc(args.project.deadline_local, offset) : null;
+        const { data, error } = await db.from("projects").insert({
+          owner_id: userId, title: cleanName, emoji, deadline: deadline?.toISOString() ?? null,
+        }).select("id,title,emoji").single();
+        if (error || !data) { console.error("project_insert_failed", error?.code, error?.message); saveError = true; }
+        else project = { id: data.id, title: data.title, emoji: data.emoji, isNew: true, deadline: whenLabel(deadline, offset) };
+      }
+    }
+    const { rows, created, problems } = saveError ? { rows: [], created: [], problems: [] } : buildRows(args.items, userId, offset, project?.id ?? null);
+
+    if (rows.length && !saveError) {
       const { error } = await db.from("tasks").insert(rows);
       if (error) {
         console.error("task_insert_failed", error.code, error.message);
@@ -326,7 +374,8 @@ Deno.serve(async (req: Request) => {
     }
 
     const toolResult = {
-      ok: created.length > 0,
+      ok: created.length > 0 || !!project?.isNew,
+      project: project ? { name: project.title, emoji: project.emoji, new: project.isNew, deadline_local: project.deadline } : null,
       saved: created.map((c) => ({ kind: c.kind, title: c.title, when_local: c.when, repeat: c.repeat })),
       not_saved: problems,
     };
@@ -341,8 +390,8 @@ Deno.serve(async (req: Request) => {
     } catch {
       reply = "";
     }
-    if (!reply) reply = fallbackConfirmation(created, problems);
-    return json({ reply, created });
+    if (!reply) reply = (project?.isNew ? `Proyek ${project.emoji} ${project.title} sudah dibuat.\n` : "") + fallbackConfirmation(created, problems);
+    return json({ reply, created, project: project ? { id: project.id, title: project.title, emoji: project.emoji, created: project.isNew } : null });
   } catch (error) {
     console.error("chat_failed", error instanceof Error ? error.message : "unknown");
     return json({ error: "Chat service is temporarily unavailable" }, 502);

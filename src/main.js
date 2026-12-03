@@ -166,6 +166,11 @@ function nextOccurrence(iso, repeat) {
   return d.toISOString();
 }
 
+// id proyek (folder) dari akun: uuid atau null = "Umum"
+function validProjectId(value) {
+  return typeof value === 'string' && /^[0-9a-f-]{36}$/i.test(value) ? value.toLowerCase() : null;
+}
+
 function addTask(data) {
   const title = String((data && data.title) || '').trim().slice(0, 200);
   if (!title) return null;
@@ -190,6 +195,7 @@ function addTask(data) {
     reminded: isPast(reminderAt),
     overdue_notified: isPast(deadline),
     snooze_until: null,
+    project_id: validProjectId(data.project_id),
   };
   // pengingat berulang yang waktunya sudah lewat: langsung loncat ke jadwal berikutnya
   if (task.kind === 'reminder' && task.repeat !== 'none' && task.reminded) {
@@ -209,6 +215,7 @@ function updateTask(id, patch) {
   if ('description' in patch) t.description = String(patch.description || '').trim().slice(0, 2000) || null;
   if (PRIORITIES.includes(patch.priority)) t.priority = patch.priority;
   if (patch.kind === 'task' || patch.kind === 'reminder') t.kind = patch.kind;
+  if ('project_id' in patch) t.project_id = validProjectId(patch.project_id);
   if ('repeat' in patch) t.repeat = REPEATS.includes(patch.repeat) ? patch.repeat : 'none';
   if (t.kind === 'reminder') {
     t.deadline = null;

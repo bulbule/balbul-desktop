@@ -213,3 +213,41 @@
   .ai-form textarea{font-size:16px} /* cegah zoom otomatis di iPhone */
 }
 @media(max-width:380px){.sidepanel .nav{font-size:9.5px}}
+
+/* ---------- Folder Proyek ---------- */
+.project-bar{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:4px 0 6px;scrollbar-width:thin}
+.project-chip{flex:none;display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;border:1px solid var(--line);background:#fff;color:#0b1d3a;font-weight:700;font-size:13.5px;cursor:pointer;max-width:240px}
+.project-chip span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.project-chip small{flex:none;padding:1px 7px;border-radius:999px;background:#e6f7fb;color:#0b6c7a;font-size:11.5px;font-weight:800}
+.project-chip.active{background:#0b1d3a;color:#fff;border-color:#0b1d3a}
+.project-chip.active small{background:#35e0ff;color:#04202c}
+.project-chip.soon small{background:#fff1d6;color:#9a5b00}
+.project-chip.late small{background:#ffe1e1;color:#b42318}
+.project-chip.archived{opacity:.6}
+.project-chip.add{border-style:dashed;color:#0b6c7a;background:transparent}
+.project-chip.ghosty{background:transparent;color:#6b7c93;font-weight:600}
+.project-form-row{display:grid;grid-template-columns:96px 1fr;gap:10px}
+.emoji-field select{font-size:18px}
+.project-head{display:flex;flex-direction:column;gap:12px;padding:16px 18px;margin:0 0 14px;border-radius:18px;background:linear-gradient(135deg,#0b1d3a,#123848);color:#e2eef2;border:1px solid rgba(53,224,255,.35);box-shadow:0 0 18px rgba(53,224,255,.12)}
+.project-head-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.project-head-title{display:flex;gap:12px;align-items:center;min-width:0}
+.project-emoji{flex:none;width:44px;height:44px;display:grid;place-items:center;font-size:24px;border-radius:14px;background:rgba(53,224,255,.14);border:1px solid rgba(53,224,255,.35)}
+.project-head h3{margin:0;font-size:19px;color:#fff;overflow-wrap:anywhere}
+.project-head small{color:#9fc4cf}
+.project-head-actions{display:flex;gap:6px;flex-wrap:wrap}
+.project-head-actions button{padding:6px 11px;border-radius:10px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#e2eef2;font-size:12.5px;font-weight:700;cursor:pointer}
+.project-head-actions button:hover{background:rgba(53,224,255,.16)}
+.project-head-actions button.danger{color:#fca5a5}
+.project-progress{display:flex;flex-direction:column;gap:6px}
+.project-progress-bar{height:9px;border-radius:999px;background:rgba(255,255,255,.1);overflow:hidden}
+.project-progress-bar i{display:block;height:100%;border-radius:inherit;background:linear-gradient(90deg,#20bfd0,#35e0ff);box-shadow:0 0 10px rgba(53,224,255,.6);transition:width .4s ease}
+.project-members{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.member-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 9px 3px 3px;border-radius:999px;background:rgba(255,255,255,.07);font-size:12.5px}
+.avatar.tiny{width:24px;height:24px;flex:0 0 24px;border-width:1.5px}
+.member-x{border:0;background:transparent;color:#fca5a5;font-size:15px;line-height:1;cursor:pointer;padding:0 0 0 2px}
+.invite-select{padding:5px 10px;border-radius:999px;border:1px dashed rgba(53,224,255,.55);background:transparent;color:#7aeaff;font-size:12.5px;font-weight:700}
+.invite-select option{color:#0b1d3a}
+.task-tags{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 2px}
+.task-project-tag{padding:2px 9px;border-radius:999px;border:1px solid #bdeef6;background:#ecfbfe;color:#0b6c7a;font-size:11.5px;font-weight:700;cursor:pointer}
+.task-owner-tag{padding:2px 9px;border-radius:999px;background:#f1f3f8;color:#55657a;font-size:11.5px}
+@media(max-width:650px){.project-head{padding:14px}.project-head-actions{width:100%}.project-chip{font-size:13px;padding:7px 11px}}

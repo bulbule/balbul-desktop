@@ -1,5 +1,13 @@
 # Changelog
 
+## v1.0.20 — 4 Desember 2026
+
+- **Folder Proyek:** To-Do bisa dikelompokkan ke folder proyek (misal 🎉 Milad Malika) dengan deadline proyek dan progress bar (contoh: 1 dari 3 selesai). Reminder tetap satu daftar, tapi bisa "nempel" ke proyek supaya ikut terlihat di foldernya. Tugas yang tidak masuk proyek ada di **Umum**.
+- **Kerja bareng:** pemilik proyek bisa mengajak teman (web app → pilih proyek → Ajak teman). Anggota bisa melihat, menambah, dan mencentang to-do di proyek itu; semuanya realtime.
+- **BalBul AI bikin proyek:** "buat proyek Milad Malika deadline 20 Desember: edit video, desain poster" → folder + to-do langsung jadi. Bisa juga "tambahin ke proyek milad …".
+- **Desktop:** di "Semua tugas" ada baris folder proyek, header proyek (deadline, progress, anggota), pilihan Proyek di form tugas, dan to-do teman di proyek bersama bisa dicentang.
+- **Web app v1.4.0:** folder proyek lengkap (buat, edit, arsip, hapus, ajak/keluarkan teman). Foto profil di **Pesan** sekarang ikut warna balBul custom teman. Perbaikan: web yang dibuka dalam keadaan sudah login tidak lagi error di percobaan masuk pertama.
+
 ## v1.0.19 — 3 Desember 2026
 
 - **Catatan dari HP/web langsung disapa balBul:** begitu kamu menambah reminder atau to-do dari web/HP (atau lewat Tanya BalBul), robot di desktop bilang "Oke, sudah kucatat …" (dengan bunyi). Sinkron pertama saat app baru dibuka tidak ikut diumumkan.

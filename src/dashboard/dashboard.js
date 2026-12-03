@@ -172,7 +172,8 @@ function whenLabel(t) {
 }
 
 function taskRow(t) {
-  const meta = [isReminder(t) ? 'Pengingat' : 'Tugas', t.description || null].filter(Boolean).join(' · ');
+  const proj = t.project_id && activeProject === 'all' ? projectById(t.project_id) : null;
+  const meta = [isReminder(t) ? 'Pengingat' : 'Tugas', proj ? `${proj.emoji} ${proj.title}` : null, t.description || null].filter(Boolean).join(' · ');
   return h('div', { class: `task ${t.status}${isReminder(t) ? ' is-reminder' : ''}` },
     h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': 'Tandai selesai', onchange: (e) => { sfx(e.target.checked ? 'check' : 'uncheck'); api.toggleTask(t.id); } }),
     h('div', { class: 'body' },
@@ -199,6 +200,102 @@ function statItem(icon, value, label) {
     h('div', {}, h('b', {}, String(value)), h('small', {}, label)));
 }
 
+// ---------- Folder Proyek (sinkron akun) ----------
+let projects = [], projectMembersList = [], projectOtherTasks = [], projectPeople = {};
+let activeProject = 'all', projectsReady = false, projectFormOpen = false;
+const projectById = (id) => projects.find((p) => p.id === id);
+function projectStats(id) {
+  const all = [...tasks.filter((t) => t.project_id === id).map((t) => ({ kind: t.kind, done: t.status === 'done' })),
+    ...projectOtherTasks.filter((t) => t.project_id === id).map((t) => ({ kind: t.kind, done: t.status === 'completed' }))];
+  const todos = all.filter((t) => t.kind !== 'reminder');
+  const base = todos.length ? todos : all;
+  return { done: base.filter((t) => t.done).length, total: base.length, reminders: all.length - todos.length };
+}
+function projectDeadlineText(iso) {
+  if (!iso) return 'Tanpa deadline';
+  const ms = Date.parse(iso) - Date.now();
+  if (ms < 0) return `⚠️ Lewat deadline · ${fmtWhen(iso)}`;
+  const d = Math.floor(ms / 86400000);
+  return d === 0 ? `⏰ Tinggal ${Math.max(1, Math.round(ms / 3600000))} jam · ${fmtWhen(iso)}` : `⏳ Tinggal ${d} hari · ${fmtWhen(iso)}`;
+}
+async function loadProjects() {
+  if (!cloud || !cloudUser) return;
+  const { data, error } = await cloud.from('projects').select('*').eq('archived', false).order('created_at', { ascending: true });
+  if (error) { projectsReady = false; return; }
+  projectsReady = true;
+  projects = data || [];
+  const ids = projects.map((p) => p.id);
+  if (ids.length) {
+    const [o, m] = await Promise.all([
+      cloud.from('tasks').select('*').in('project_id', ids).neq('owner_id', cloudUser.id),
+      cloud.from('project_members').select('*').in('project_id', ids),
+    ]);
+    projectOtherTasks = o.data || [];
+    projectMembersList = m.data || [];
+    const need = [...new Set([...projectMembersList.map((x) => x.user_id), ...projects.map((x) => x.owner_id), ...projectOtherTasks.map((x) => x.owner_id)])]
+      .filter((id) => id !== cloudUser.id && !projectPeople[id]);
+    if (need.length) { const { data: people } = await cloud.from('profiles').select('id,display_name,color').in('id', need); for (const x of people || []) projectPeople[x.id] = x; }
+  } else { projectOtherTasks = []; projectMembersList = []; }
+  if (activeProject !== 'all' && activeProject !== 'none' && !projectById(activeProject)) activeProject = 'all';
+  if (dashboardReady && view === 'all') render();
+}
+let projectReloadTimer = null;
+function scheduleProjectReload() { clearTimeout(projectReloadTimer); projectReloadTimer = setTimeout(() => loadProjects().catch(console.error), 300); }
+function personLabel(id) { return id === cloudUser?.id ? 'Kamu' : (projectPeople[id]?.display_name || 'Teman'); }
+function projectBar() {
+  const chip = (key, label, sub, extra = '') => h('button', { type: 'button', class: `project-chip${activeProject === key ? ' active' : ''}${extra}`, onclick: () => { activeProject = key; sfx('select'); render(); } },
+    h('span', {}, label), sub ? h('small', {}, sub) : null);
+  const items = [chip('all', 'Semua'), chip('none', 'Umum')];
+  for (const p of projects) {
+    const st = projectStats(p.id);
+    const late = p.deadline && Date.parse(p.deadline) < Date.now() && st.done < st.total;
+    const soon = p.deadline && !late && Date.parse(p.deadline) - Date.now() < 3 * 86400000;
+    items.push(chip(p.id, `${p.emoji} ${p.title}`, st.total ? `${st.done}/${st.total}` : '', late ? ' late' : soon ? ' soon' : ''));
+  }
+  if (projectFormOpen) {
+    const input = h('input', { type: 'text', maxlength: '120', placeholder: 'Nama proyek, mis. Milad Malika', class: 'project-input' });
+    const date = h('input', { type: 'datetime-local', class: 'project-input', title: 'Deadline proyek (opsional)' });
+    const save = async () => {
+      const title = input.value.trim(); if (!title) { input.focus(); return; }
+      const { data, error } = await cloud.from('projects').insert({ owner_id: cloudUser.id, title, emoji: '📁', deadline: date.value ? new Date(date.value).toISOString() : null }).select().single();
+      if (error) { cloudNotice(error.message, true); return; }
+      projectFormOpen = false; activeProject = data.id; sfx('success'); await loadProjects(); render();
+    };
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { projectFormOpen = false; render(); } });
+    items.push(h('span', { class: 'project-new' }, input, date, h('button', { type: 'button', class: 'soft-btn', onclick: save }, 'Buat'), h('button', { type: 'button', class: 'icon-btn', onclick: () => { projectFormOpen = false; render(); } }, 'Batal')));
+    setTimeout(() => input.focus(), 30);
+  } else items.push(h('button', { type: 'button', class: 'project-chip add', onclick: () => { projectFormOpen = true; render(); } }, '+ Proyek'));
+  return h('div', { class: 'project-bar' }, items);
+}
+function projectHeader(p) {
+  const st = projectStats(p.id);
+  const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
+  const members = [p.owner_id, ...projectMembersList.filter((m) => m.project_id === p.id).map((m) => m.user_id)];
+  return h('section', { class: 'project-head' },
+    h('div', { class: 'project-head-top' },
+      h('span', { class: 'project-emoji' }, p.emoji),
+      h('div', {}, h('h3', {}, p.title), h('small', {}, projectDeadlineText(p.deadline)))),
+    h('div', { class: 'project-progress' }, h('div', { class: 'project-progress-bar' }, h('i', { style: `width:${pct}%` })),
+      h('small', {}, st.total ? `${st.done} dari ${st.total} selesai · ${pct}%${st.reminders ? ` · ${st.reminders} pengingat` : ''}` : 'Belum ada to-do. Tambah tugas atau minta balBul.')),
+    h('div', { class: 'project-members' }, members.map((id) => h('span', { class: 'member-chip' }, `${personLabel(id)}${id === p.owner_id ? ' 👑' : ''}`)),
+      h('small', { class: 'muted' }, 'Ajak teman, edit, atau arsipkan proyek lewat web app balBul.')));
+}
+function otherTaskRow(t) {
+  const done = t.status === 'completed';
+  const reminder = t.kind === 'reminder';
+  const when = reminder ? t.reminder_at : t.due_at;
+  return h('div', { class: `task ${done ? 'done' : 'pending'}${reminder ? ' is-reminder' : ''} is-other` },
+    h('input', { type: 'checkbox', checked: done, 'aria-label': 'Tandai selesai', onchange: async (e) => {
+      sfx(e.target.checked ? 'check' : 'uncheck');
+      const now = new Date().toISOString();
+      const { error } = await cloud.from('tasks').update({ status: e.target.checked ? 'completed' : 'pending', completed_at: e.target.checked ? now : null, updated_at: now }).eq('id', t.id);
+      if (error) cloudNotice(error.message, true); else scheduleProjectReload();
+    } }),
+    h('div', { class: 'body' }, h('div', { class: 'title' }, t.title), h('div', { class: 'desc' }, `${reminder ? 'Pengingat' : 'Tugas'} · oleh ${personLabel(t.owner_id)}`)),
+    h('span', { class: `chip ${t.priority || 'medium'}` }, PRIORITY_LABEL[t.priority] || PRIORITY_LABEL.medium),
+    when ? h('span', { class: 'when' }, fmtWhen(when)) : null);
+}
+
 function renderTasksView() {
   const now = new Date();
   let list, title, subtitle;
@@ -214,6 +311,12 @@ function renderTasksView() {
     list = tasks;
     title = 'Semua tugas';
     subtitle = 'To-do dan pengingat kamu, diurutkan dari yang paling dekat.';
+    if (projectsReady && activeProject !== 'all') {
+      list = tasks.filter((t) => activeProject === 'none' ? !t.project_id : t.project_id === activeProject);
+      const p = projectById(activeProject);
+      if (p) { title = `${p.emoji} ${p.title}`; subtitle = 'Isi folder proyek ini.'; }
+      else if (activeProject === 'none') { title = 'Umum'; subtitle = 'To-do dan pengingat yang tidak masuk proyek.'; }
+    }
   }
 
   const todays = tasks.filter(isToday);
@@ -242,11 +345,14 @@ function renderTasksView() {
       h('button', { class: 'soft-btn ghost', type: 'button', onclick: () => openForm(null, 'reminder') }, '+ Pengingat')));
 
   const rows = sortTasks(list).map(taskRow);
+  const p = view === 'all' && projectsReady ? projectById(activeProject) : null;
+  if (p) for (const t of projectOtherTasks.filter((x) => x.project_id === p.id)) rows.push(otherTaskRow(t));
   const body = rows.length
     ? h('div', { class: 'list' }, rows)
     : h('div', { class: 'empty' }, view === 'done' ? 'Belum ada tugas yang selesai.' : 'Belum ada tugas atau pengingat. Klik "Tambah tugas" atau minta balBul.');
 
-  $('#main').replaceChildren(hero, stats, section, body);
+  const projectUi = view === 'all' && projectsReady ? [projectBar(), p ? projectHeader(p) : null] : [];
+  $('#main').replaceChildren(hero, stats, section, ...projectUi.filter(Boolean), body);
 
   const allDone = countable.length > 0 && done === countable.length;
   setSprite($('#side-sprite'), allDone ? 'proud' : 'idle');
@@ -465,6 +571,12 @@ function openForm(task, kind) {
   $('#f-title').value = task ? task.title : '';
   $('#f-desc').value = task && task.description ? task.description : '';
   $('#f-priority').value = task ? task.priority : (k === 'reminder' ? 'low' : 'medium');
+  const fp = $('#f-project');
+  if (fp) {
+    fp.replaceChildren(h('option', { value: '' }, 'Umum (tanpa proyek)'), ...projects.map((p) => h('option', { value: p.id }, `${p.emoji} ${p.title}`)));
+    fp.value = task ? (task.project_id || '') : (projectById(activeProject) ? activeProject : '');
+    $('#f-project-wrap').classList.toggle('hidden', !projectsReady || !projects.length);
+  }
 
   // isian tugas
   $('#f-deadline').value = task ? toLocalInput(task.deadline) : '';
@@ -506,6 +618,7 @@ $('#form').addEventListener('submit', async (e) => {
   if (!title) return showError('Judul tidak boleh kosong.');
 
   const base = { title, description: $('#f-desc').value, priority: $('#f-priority').value };
+  if (projectsReady && projects.length) base.project_id = $('#f-project').value || null;
   let data;
 
   if (formKind === 'reminder') {
@@ -962,9 +1075,9 @@ function saveTaskIds(ids){try{localStorage.setItem(taskIdsKey(cloudUser.id),JSON
 function readTaskIds(){try{return new Set(JSON.parse(localStorage.getItem(taskIdsKey(cloudUser.id))||'[]'));}catch(_){return new Set();}}
 function remoteTaskToLocal(row, prior){
   const reminder=row.kind==='reminder', when=row.reminder_at||row.due_at||null;
-  return { ...(prior||{}), id:row.id, kind:reminder?'reminder':'task', repeat:reminder?(row.repeat||'none'):'none', title:row.title||'', description:row.description||null, priority:row.priority||'medium', status:['completed','cancelled'].includes(row.status)?'done':'pending', deadline:reminder?null:(row.due_at||null), reminder_at:reminder?when:null, created_at:row.created_at, updated_at:row.updated_at, visibility:'personal', reminded:prior?.reminded??(reminder&&dateValue(when)>0&&dateValue(when)<=Date.now()), overdue_notified:prior?.overdue_notified??(!reminder&&dateValue(row.due_at)>0&&dateValue(row.due_at)<=Date.now()), snooze_until:prior?.snooze_until||null };
+  return { ...(prior||{}), id:row.id, kind:reminder?'reminder':'task', repeat:reminder?(row.repeat||'none'):'none', title:row.title||'', description:row.description||null, priority:row.priority||'medium', status:['completed','cancelled'].includes(row.status)?'done':'pending', deadline:reminder?null:(row.due_at||null), reminder_at:reminder?when:null, created_at:row.created_at, updated_at:row.updated_at, visibility:'personal', reminded:prior?.reminded??(reminder&&dateValue(when)>0&&dateValue(when)<=Date.now()), overdue_notified:prior?.overdue_notified??(!reminder&&dateValue(row.due_at)>0&&dateValue(row.due_at)<=Date.now()), snooze_until:prior?.snooze_until||null, project_id:('project_id' in row)?(row.project_id||null):(prior?.project_id||null) };
 }
-function localTaskToRemote(t){return {id:t.id,owner_id:cloudUser.id,created_by:cloudUser.id,title:t.title,description:t.description||null,status:t.status==='done'?'completed':'pending',priority:t.priority||'medium',visibility:'personal',kind:t.kind==='reminder'?'reminder':'task',repeat:t.kind==='reminder'?(t.repeat||'none'):'none',due_at:t.kind==='reminder'?null:(t.deadline||null),reminder_at:t.kind==='reminder'?(t.reminder_at||null):null,created_at:t.created_at||new Date().toISOString(),updated_at:t.updated_at||new Date().toISOString(),completed_at:t.status==='done'?(t.updated_at||new Date().toISOString()):null};}
+function localTaskToRemote(t){return {id:t.id,owner_id:cloudUser.id,created_by:cloudUser.id,title:t.title,description:t.description||null,status:t.status==='done'?'completed':'pending',priority:t.priority||'medium',visibility:'personal',kind:t.kind==='reminder'?'reminder':'task',repeat:t.kind==='reminder'?(t.repeat||'none'):'none',due_at:t.kind==='reminder'?null:(t.deadline||null),reminder_at:t.kind==='reminder'?(t.reminder_at||null):null,created_at:t.created_at||new Date().toISOString(),updated_at:t.updated_at||new Date().toISOString(),completed_at:t.status==='done'?(t.updated_at||new Date().toISOString()):null,...(projectsReady?{project_id:(t.project_id&&projectById(t.project_id))?t.project_id:null}:{})};}
 function scheduleAccountTaskSync(before=tasks, after=tasks){
   if(!accountTaskSyncReady||!cloudUser||!cloud)return;
   const priorIds=new Set((before||[]).filter(taskPersonal).map(t=>t.id));
@@ -1058,7 +1171,7 @@ async function syncCloudState(){
   if(!cloudUser||!cloud||cloudSyncBusy)return;
   cloudSyncBusy=true;
   try{
-    const jobs=[loadFriendData(),loadCloudConversations(),loadSharedTasks()];
+    const jobs=[loadFriendData(),loadCloudConversations(),loadSharedTasks(),loadProjects()];
     if(activeConversation?.id)jobs.push(loadCloudMessages(activeConversation.id));
     const results=await Promise.allSettled(jobs);
     const failed=results.find(x=>x.status==='rejected');
@@ -1104,6 +1217,13 @@ function startCloudRealtime(){
   subscribe('profile',profileChannel);
   subscribe('members',membersChannel);
   subscribe('messages',messagesChannel);
+  // Proyek: channel terpisah supaya kalau tabel belum ada, realtime lain tetap jalan.
+  const projectsChannel=cloud.channel('balbul-desktop-projects-'+cloudUser.id)
+    .on('postgres_changes',{event:'*',schema:'public',table:'projects'},()=>{scheduleProjectReload();if(accountTaskSyncReady)syncAccountTasks().catch(console.error);})
+    .on('postgres_changes',{event:'*',schema:'public',table:'project_members'},()=>scheduleProjectReload())
+    .on('postgres_changes',{event:'*',schema:'public',table:'tasks'},()=>scheduleProjectReload());
+  projectsChannel.subscribe();
+  realtimeChannels.push(projectsChannel);
   updateCloudConnectionState();
 }
 window.addEventListener('online',()=>{updateCloudConnectionState();reconnectAttempt=0;startCloudRealtime();});
@@ -1260,6 +1380,7 @@ window.addEventListener('balbul-auth-ready', async () => {
     dashboardReady = true;
     render();
     accountTaskSyncReady=true;
+    await loadProjects().catch(console.error);
     await syncAccountTasks();
   } catch (error) {
     console.error('Gagal memuat dashboard:', error);
