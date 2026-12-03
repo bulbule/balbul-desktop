@@ -69,20 +69,44 @@ function applyLook() {
 
 // ---------- ekspresi ----------
 let spriteToken = 0;
+let happyEyesUntil = 0;
+let happyTimer = null;
+const happyEls = [document.getElementById('happy-0'), document.getElementById('happy-1')];
+// Mata jadi ^ ^ sebentar (dipakai saat BalBul selesai menjawab)
+function showHappyEyes(ms = 2600) {
+  happyEyesUntil = Date.now() + ms;
+  const back = ['thinking', 'idle'].includes(currentState) ? 'idle' : currentState;
+  setState(back === 'idle' ? 'idle' : back);
+  clearTimeout(happyTimer);
+  happyTimer = setTimeout(() => { happyEyesUntil = 0; setState(currentState); }, ms);
+}
 let curColor = null;
 function setState(state) {
   currentState = SPRITES.includes(state) ? state : 'idle';
   const spriteName = SPRITE_ALIASES[currentState] || currentState;
   const data = window.EYES && window.EYES[spriteName];
-  const useEyes = (tracking || document.body.classList.contains('lifted')) && !!data;
+  const happy = happyEyesUntil > Date.now() && !!data;
+  const useEyes = (tracking || happy || document.body.classList.contains('lifted')) && !!data;
   const token = ++spriteToken;
   const fallback = `../../assets/sprites/${spriteName}${useEyes ? '-noeyes' : ''}.png`;
   api.getSprite(spriteName, useEyes).then((url) => {
     if (token === spriteToken) img.src = url || fallback;
   }).catch(() => { if (token === spriteToken) img.src = fallback; });
   body.className = `st-${currentState.replaceAll('_', '-')}`;
+  happyEls.forEach((el, i) => {
+    const e = happy ? data.eyes[i] : null;
+    if (!e) { el.classList.remove('on'); return; }
+    // mata senyum ^ ^: lengkung lembut, sedikit lebih lebar dari mata biasa
+    const w = e.w * 2.1; const h = e.h * 0.62;
+    el.style.left = `${((e.cx - w / 2) * 100).toFixed(2)}%`;
+    el.style.top = `${((e.cy - h / 2) * 100).toFixed(2)}%`;
+    el.style.width = `${(w * 100).toFixed(2)}%`;
+    el.style.height = `${(h * 100).toFixed(2)}%`;
+    el.style.borderTopWidth = `${Math.max(2, e.w * size * 0.42).toFixed(1)}px`;
+    el.classList.add('on');
+  });
   eyeEls.forEach((el, i) => {
-    const e = useEyes ? data.eyes[i] : null;
+    const e = useEyes && !happy ? data.eyes[i] : null;
     if (!e) {
       el.classList.remove('on');
       return;
@@ -183,16 +207,23 @@ function middleEllipsis(name, limit = 34) {
   return `${base.slice(0, left)}…${base.slice(-right)}${ext}`;
 }
 
-function showShareLoading(filePath) {
-  shareMode = 'loading'; lastSharePath = filePath; shareUrl = '';
+function shareLabel(paths) {
+  const list = Array.isArray(paths) ? paths : [paths];
+  if (list.length === 1) return list[0].split(/[\\/]/).pop() || 'File';
+  return `${list.length} file`;
+}
+
+function showShareLoading(filePaths) {
+  shareMode = 'loading'; lastSharePath = filePaths; shareUrl = '';
   clearTimeout(bubbleTimer); clearInterval(shareCountdownTimer);
   bubbleInfo = null; incomingChat = null;
   bubble.classList.add('share-bubble'); bubble.classList.remove('hidden');
   bubbleText.textContent = ''; bubbleActions.classList.add('hidden'); replyForm.classList.add('hidden');
   shareContent.classList.remove('hidden'); shareLoading.classList.remove('hidden');
   shareQr.classList.add('hidden'); shareError.classList.add('hidden'); shareFriend.classList.add('hidden'); shareCountdown.classList.add('hidden');
-  shareTitle.textContent = 'Scan me!'; shareName.textContent = middleEllipsis(filePath.split(/[\\/]/).pop() || 'File');
-  shareName.title = filePath.split(/[\\/]/).pop() || 'File'; shareSize.textContent = '';
+  const label = shareLabel(filePaths);
+  shareTitle.textContent = 'Scan me!'; shareName.textContent = middleEllipsis(label);
+  shareName.title = (Array.isArray(filePaths) ? filePaths : [filePaths]).map((p) => p.split(/[\\/]/).pop()).join('\n'); shareSize.textContent = '';
   shareWarning.classList.remove('hidden'); shareBox.classList.remove('hidden');
   const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   setShareAnimation(reduced ? 'share-carry' : 'share-receive');
@@ -227,15 +258,19 @@ function showShareExpired() {
 
 function receiveDrop(files) {
   if (!files || !files.length) return;
-  if (files.length > 1) showBubble('Satu file dulu ya. BalBul akan kirim file pertama.', 2600);
-  const file = files[0];
-  let filePath = '';
-  try { filePath = api.getPathForFile(file); } catch (_) { /* tampilkan error aman */ }
-  if (!filePath) { showShareError('File-nya lagi dipakai app lain'); return; }
-  showShareLoading(filePath);
-  api.startShare(filePath).then((result) => {
+  const list = [...files].slice(0, 20);
+  const paths = [];
+  for (const file of list) {
+    let filePath = '';
+    try { filePath = api.getPathForFile(file); } catch (_) { /* dilewati */ }
+    if (filePath) paths.push(filePath);
+  }
+  if (!paths.length) { showShareError('File-nya lagi dipakai app lain'); return; }
+  showShareLoading(paths);
+  api.startShare(paths).then((result) => {
     if (!result?.ok && shareMode === 'loading') showShareError('Fitur share belum bisa jalan');
   }).catch(() => { if (shareMode === 'loading') showShareError('Fitur share belum bisa jalan'); });
+  if (files.length > 20) setTimeout(() => { if (shareMode !== 'idle') shareWarning.textContent = 'Maksimal 20 file sekali kirim, sisanya tidak ikut.'; }, 50);
 }
 
 function showBubble(text, ttl, taskId, kind) {
@@ -287,8 +322,12 @@ api.on('share:ready', (share) => {
   shareMode = 'ready'; shareOwner = true; shareUrl = share.url || '';
   latestShare = { sender: 'Saya', name: share.name, size: Number(share.size), url: share.url, qr: share.qr, expiresAt: Number(share.expiresAt) || Date.now()+600000 };
   shareTitle.textContent = 'Scan me!';
-  shareName.textContent = middleEllipsis(share.name || 'File'); shareName.title = share.name || 'File';
-  shareSize.textContent = formatFileSize(Number(share.size) || 0);
+  shareName.textContent = middleEllipsis(share.name || 'File');
+  const names = Array.isArray(share.files) ? share.files.map((f) => f.name) : [share.name || 'File'];
+  shareName.title = names.join('\n');
+  shareSize.textContent = names.length > 1
+    ? `${formatFileSize(Number(share.size) || 0)} · ${names.slice(0, 2).map((n) => middleEllipsis(n, 16)).join(', ')}${names.length > 2 ? ` +${names.length - 2}` : ''}`
+    : formatFileSize(Number(share.size) || 0);
   shareWarning.textContent = Number(share.size) > 500 * 1024 * 1024
     ? 'File besar: komputer harus tetap nyala sampai selesai. Siapa pun yang punya link bisa mengunduhnya; jangan bagikan sembarangan.'
     : 'Siapa pun yang punya link bisa unduh file ini. Jangan bagikan ke sembarang orang.';
@@ -348,7 +387,7 @@ function setInteractive(value) {
 }
 document.addEventListener('mousemove', (e) => {
   const el = document.elementFromPoint(e.clientX, e.clientY);
-  setInteractive(!!drag || shareMode !== 'idle' || (!!el && (el.id === 'char' || !!el.closest('#bubble') || !!el.closest('#ai-chat'))));
+  setInteractive(!!drag || shareMode !== 'idle' || (!!el && (el.id === 'char' || !!el.closest('#bubble') || !!el.closest('#ai-chat') || el.id === 'countdown')));
 });
 document.addEventListener('mouseleave', () => {
   if (drag || shareMode !== 'idle') return;
@@ -386,13 +425,7 @@ document.addEventListener('dragleave', (event) => {
 document.addEventListener('drop', (event) => {
   if (!isFileDrag(event) || !isRobotDrop(event)) return;
   event.preventDefault(); fileDragOver = false; document.body.classList.remove('share-hover');
-  const files = Array.from(event.dataTransfer.files || []);
-  if (files.length > 1) {
-    // The first file is still shared; the inline toast makes the single-file limit clear.
-    const toast = document.getElementById('share-toast');
-    if (toast) { toast.textContent = 'Satu file dulu ya'; toast.classList.remove('hidden'); setTimeout(() => toast.classList.add('hidden'), 2400); }
-  }
-  receiveDrop(files);
+  receiveDrop(Array.from(event.dataTransfer.files || []));
 });
 
 document.addEventListener('keydown', (event) => {
@@ -510,6 +543,7 @@ const aiAsk = document.getElementById('ai-ask');
 let clickTimer = null;
 let aiOpen = false;
 let aiWaiting = false;
+let askTimer = null;
 
 function handleCharacterClick() {
   if (clickTimer) {
@@ -539,7 +573,10 @@ function openAIChat() {
   if (!aiLog.children.length) addAIMessage('assistant', 'Halo! Aku BalBul, asisten kecil desktopmu. Ada yang bisa aku bantu hari ini? 😊');
   document.body.classList.add('ai-open');
   aiChat.classList.remove('hidden');
+  // tanda tanya hanya sebentar saat chat dibuka
   aiAsk.classList.remove('hidden');
+  clearTimeout(askTimer);
+  askTimer = setTimeout(() => aiAsk.classList.add('hidden'), 2500);
   setInteractive(true);
   setTimeout(() => aiInput.focus(), 30);
   aiLog.scrollTop = aiLog.scrollHeight;
@@ -550,7 +587,7 @@ function closeAIChat({ silent = false } = {}) {
   aiOpen = false;
   document.body.classList.remove('ai-open');
   aiChat.classList.add('hidden');
-  if (!aiWaiting) aiAsk.classList.add('hidden');
+  clearTimeout(askTimer); aiAsk.classList.add('hidden');
   aiInput.blur();
   setInteractive(false);
 }
@@ -572,9 +609,7 @@ function addAIMessage(role, text, extra) {
 function setAIWaiting(value) {
   aiWaiting = value;
   aiSend.disabled = value;
-  aiAsk.textContent = value ? '…' : '?';
-  aiAsk.classList.toggle('busy', value);
-  if (!value && !aiOpen) aiAsk.classList.add('hidden');
+  if (value) { clearTimeout(askTimer); aiAsk.classList.add('hidden'); }
 }
 
 aiForm.addEventListener('submit', async (event) => {
@@ -584,15 +619,109 @@ aiForm.addEventListener('submit', async (event) => {
   aiInput.value = '';
   addAIMessage('user', message);
   sfx('send');
+  if (handleLocalCommand(message)) return;
   const thinking = addAIMessage('assistant', 'BalBul lagi mikir…', 'thinking');
   setAIWaiting(true);
   let result;
   try { result = await api.askBalbul(message); }
   catch (_) { result = { error: 'Balasan gagal dimuat. Coba lagi ya.' }; }
   thinking.remove();
-  if (result?.reply) { addAIMessage('assistant', plainAIText(result.reply)); sfx(result.created > 0 ? 'reward' : 'receive'); }
+  if (result?.reply) { addAIMessage('assistant', plainAIText(result.reply)); sfx(result.created > 0 ? 'reward' : 'receive'); showHappyEyes(); }
   else { addAIMessage('assistant', result?.error || 'Balasan gagal dimuat. Coba lagi ya.', 'error'); sfx('error'); }
   setAIWaiting(false);
   if (aiOpen) aiInput.focus();
 });
 document.getElementById('ai-close').addEventListener('click', closeAIChat);
+
+
+// ---------- perintah lokal di chat robot: hapus chat & countdown ----------
+const countdownEl = document.getElementById('countdown');
+let countdownEnd = 0;
+let countdownLabel = '';
+let countdownTimer = null;
+
+function clearAIChat() {
+  aiLog.replaceChildren();
+  api.clearBalbulChat?.();
+  addAIMessage('assistant', 'Percakapan sudah dihapus. Mulai dari awal ya 😊');
+}
+
+function formatCountdown(ms) {
+  const total = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(total / 3600); const m = Math.floor((total % 3600) / 60); const sec = total % 60;
+  return h ? `${h}:${String(m).padStart(2, '0')}:${String(sec).padStart(2, '0')}` : `${m}:${String(sec).padStart(2, '0')}`;
+}
+
+function renderCountdown() {
+  const left = countdownEnd - Date.now();
+  if (left <= 0) { finishCountdown(); return; }
+  countdownEl.textContent = `⏱ ${formatCountdown(left)}`;
+  countdownEl.classList.toggle('ending', left <= 10000);
+}
+
+function startCountdown(ms, label) {
+  stopCountdown(true);
+  countdownEnd = Date.now() + ms; countdownLabel = label || '';
+  countdownEl.classList.remove('hidden');
+  renderCountdown();
+  countdownTimer = setInterval(renderCountdown, 250);
+}
+
+function stopCountdown(silent) {
+  clearInterval(countdownTimer); countdownTimer = null; countdownEnd = 0;
+  countdownEl.classList.add('hidden'); countdownEl.classList.remove('ending');
+  if (!silent) sfx('close');
+}
+
+function finishCountdown() {
+  const label = countdownLabel;
+  stopCountdown(true);
+  beep();
+  setState('happy');
+  showBubble(label ? `⏰ Waktu habis: ${label}!` : '⏰ Waktu habis!', 12000);
+  if (aiOpen) addAIMessage('assistant', label ? `⏰ Countdown "${label}" selesai!` : '⏰ Countdown selesai!');
+}
+countdownEl.addEventListener('dblclick', () => stopCountdown(false));
+
+// Mengenali: "countdown 5 menit", "hitung mundur 30 detik", "timer 1 jam 15 menit buat masak",
+// "countdown sampai jam 15:30", "stop countdown", "hapus chat".
+function parseCountdown(text) {
+  const t = text.toLowerCase();
+  if (!/(count\s*down|hitung\s*mundur|timer)/.test(t)) return null;
+  if (/(stop|berhenti|batal|hentikan|matikan|cancel)/.test(t)) return { stop: true };
+  const at = /(?:sampai|sampe|hingga|ke)\s*(?:jam|pukul)?\s*(\d{1,2})[:.](\d{2})/.exec(t);
+  if (at) {
+    const d = new Date(); d.setHours(Number(at[1]), Number(at[2]), 0, 0);
+    if (d.getTime() <= Date.now()) d.setDate(d.getDate() + 1);
+    return { ms: d.getTime() - Date.now(), label: `jam ${at[1].padStart(2, '0')}:${at[2]}` };
+  }
+  let ms = 0;
+  const unit = /(\d+(?:[.,]\d+)?)\s*(jam|j\b|h\b|hours?|menit|mnt|min(?:ute)?s?|m\b|detik|dtk|sec(?:ond)?s?|s\b)/g;
+  for (const m of t.matchAll(unit)) {
+    const n = Number(m[1].replace(',', '.'));
+    if (/^(jam|j|h|hour)/.test(m[2])) ms += n * 3600000;
+    else if (/^(menit|mnt|min|m)/.test(m[2])) ms += n * 60000;
+    else ms += n * 1000;
+  }
+  if (!ms) { const bare = /(\d+)/.exec(t); if (bare) ms = Number(bare[1]) * 60000; } // angka saja = menit
+  if (!ms) return { ask: true };
+  const label = (/(?:buat|untuk|utk)\s+(.{1,40})$/.exec(text.trim()) || [])[1] || '';
+  return { ms: Math.min(ms, 24 * 3600000), label };
+}
+
+function handleLocalCommand(message) {
+  const t = message.toLowerCase().trim();
+  if (/^(hapus|bersihkan|clear|reset)\s*(semua\s*)?(chat|chattan|obrolan|percakapan|riwayat)/.test(t)) { clearAIChat(); sfx('close'); return true; }
+  const cd = parseCountdown(message);
+  if (!cd) return false;
+  if (cd.stop) {
+    if (countdownEnd) { stopCountdown(false); addAIMessage('assistant', 'Oke, countdown dihentikan.'); }
+    else addAIMessage('assistant', 'Lagi nggak ada countdown yang jalan kok.');
+    return true;
+  }
+  if (cd.ask) { addAIMessage('assistant', 'Countdown berapa lama? Contoh: "countdown 5 menit" atau "countdown sampai jam 15:30".'); return true; }
+  startCountdown(cd.ms, cd.label);
+  addAIMessage('assistant', `Siap! Countdown ${formatCountdown(cd.ms)} dimulai ⏱️${cd.label ? ` (${cd.label})` : ''}. Klik 2x timernya atau ketik "stop countdown" untuk berhenti.`);
+  sfx('reward'); showHappyEyes(1800);
+  return true;
+}
