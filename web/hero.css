@@ -1,0 +1,169 @@
+/* ===== Hero BalBul 3D (header kapsul, gradasi abstrak, daun blur, mata animasi) ===== */
+#landingView{
+  --bbx-ink:#17181f; --bbx-muted:#4d5262; --bbx-teal:#16c3d6; --bbx-teal-2:#0fb2c7;
+  font-family:'Plus Jakarta Sans','DM Sans',system-ui,sans-serif;
+}
+
+/* ---------- header kapsul melayang ---------- */
+.bbx-header{
+  position:sticky; top:16px; z-index:40;
+  width:min(1320px,calc(100% - 40px)); margin:18px auto -88px;
+  height:70px; padding:0 14px 0 22px; box-sizing:border-box;
+  display:flex; align-items:center; gap:24px;
+  background:rgba(255,255,255,.86); -webkit-backdrop-filter:blur(16px); backdrop-filter:blur(16px);
+  border:1px solid rgba(255,255,255,.9); border-radius:999px;
+  box-shadow:0 10px 30px rgba(70,60,120,.10),0 1px 0 rgba(255,255,255,.8) inset;
+}
+.bbx-brand{display:flex; align-items:center; gap:12px; color:var(--bbx-ink); flex:none}
+.bbx-brand img{width:46px; height:auto; display:block}
+.bbx-brand span{font-weight:800; font-size:30px; letter-spacing:-.02em}
+.bbx-header .main-nav.bbx-nav{
+  flex:1; display:flex; justify-content:center; gap:clamp(20px,3vw,40px); height:auto;
+  position:static; background:none; padding:0; flex-direction:row;
+}
+.bbx-header .main-nav.bbx-nav a{
+  height:auto; font-size:16.5px; font-weight:500; color:var(--bbx-ink); transition:color .15s;
+}
+.bbx-header .main-nav.bbx-nav a:hover{color:var(--bbx-teal-2)}
+.bbx-header .main-nav.bbx-nav a:after{display:none}
+.bbx-actions{display:flex; align-items:center; gap:12px; flex:none}
+.bbx-login{
+  height:50px; padding:0 26px; border-radius:999px; cursor:pointer;
+  background:#fff; border:1px solid #e4e4ec; color:var(--bbx-ink);
+  font:600 16px 'Plus Jakarta Sans',sans-serif; transition:background .15s;
+}
+.bbx-login:hover{background:#f6f6fb}
+.bbx-dlapp{
+  height:50px; padding:0 26px; border-radius:999px; display:inline-flex; align-items:center; gap:10px;
+  background:#16181f; color:#fff; font-weight:600; font-size:16px;
+  box-shadow:0 8px 18px rgba(20,22,30,.22); transition:transform .15s, box-shadow .15s;
+}
+.bbx-dlapp svg{width:20px; height:20px}
+.bbx-dlapp:hover{transform:translateY(-1px); box-shadow:0 12px 24px rgba(20,22,30,.28)}
+.bbx-menu{display:none; margin-left:auto; background:none; border:0; font-size:24px; color:var(--bbx-ink); cursor:pointer}
+
+/* ---------- section hero + background gradasi abstrak ---------- */
+.bbx-hero{
+  position:relative; overflow:hidden; isolation:isolate;
+  min-height:max(760px,100vh); padding:176px clamp(20px,5vw,72px) 60px; box-sizing:border-box;
+  color:var(--bbx-ink);
+  background:
+    radial-gradient(60% 55% at 6% 8%, #f9e7f3 0%, rgba(249,231,243,0) 70%),
+    radial-gradient(50% 45% at 92% 18%, #e4e8fb 0%, rgba(228,232,251,0) 70%),
+    radial-gradient(55% 60% at 70% 95%, #e8e3f7 0%, rgba(232,227,247,0) 70%),
+    linear-gradient(118deg, #f6eef8 0%, #efebf8 38%, #e8e8f7 62%, #e3e7f6 100%);
+}
+/* sinar cahaya diagonal yang halus */
+.bbx-beams{position:absolute; inset:-20% -10%; z-index:-1; pointer-events:none; filter:blur(28px); opacity:.85;
+  background:
+    linear-gradient(118deg, transparent 18%, rgba(255,255,255,.75) 24%, transparent 31%),
+    linear-gradient(118deg, transparent 38%, rgba(255,255,255,.55) 43%, transparent 50%),
+    linear-gradient(118deg, transparent 58%, rgba(255,255,255,.45) 62%, transparent 68%);
+}
+.bbx-inner{
+  position:relative; z-index:1; width:min(1320px,100%); margin:0 auto;
+  display:grid; grid-template-columns:minmax(590px,.9fr) minmax(0,1.1fr); align-items:center; gap:clamp(10px,2vw,30px);
+}
+
+/* ---------- teks kiri ---------- */
+.bbx-kicker{margin:0 0 26px; font-size:15px; font-weight:600; letter-spacing:.32em; color:#3d404b}
+.bbx-copy h1{
+  margin:0 0 26px; font-weight:800; font-size:clamp(46px,5.4vw,82px); line-height:.98; letter-spacing:-.035em; color:var(--bbx-ink);
+}
+.bbx-copy h1 span{
+  background:linear-gradient(90deg,#0cc2d6,#1ad0df 60%,#17bfd3); -webkit-background-clip:text; background-clip:text; color:transparent;
+}
+.bbx-lead{margin:0 0 38px; max-width:30em; font:400 clamp(17px,1.45vw,21px)/1.48 'DM Sans',sans-serif; color:var(--bbx-muted)}
+.bbx-ctas{display:flex; flex-wrap:nowrap; gap:16px; margin-bottom:30px}
+.bbx-btn{
+  height:62px; padding:0 28px; white-space:nowrap; border-radius:999px; display:inline-flex; align-items:center; gap:14px;
+  font-weight:700; font-size:16.5px; transition:transform .15s, box-shadow .15s;
+}
+.bbx-btn svg{width:24px; height:24px; flex:none}
+.bbx-btn--win{color:#fff; background:linear-gradient(180deg,#22c9da,#10b2c6); box-shadow:0 12px 26px rgba(16,178,198,.32), inset 0 1px 0 rgba(255,255,255,.35)}
+.bbx-btn--mac{color:var(--bbx-ink); background:#fff; box-shadow:0 12px 28px rgba(60,55,110,.12)}
+.bbx-btn:hover{transform:translateY(-2px)}
+.bbx-chips{display:flex; flex-wrap:nowrap; gap:12px; margin-bottom:54px}
+.bbx-chips span{
+  display:inline-flex; align-items:center; gap:10px; height:48px; padding:0 18px; border-radius:999px; white-space:nowrap;
+  background:rgba(255,255,255,.72); border:1px solid rgba(255,255,255,.95); box-shadow:0 6px 16px rgba(60,55,110,.07);
+  font:500 15.5px 'DM Sans',sans-serif; color:#2a2c35;
+}
+.bbx-chips svg{width:20px; height:20px; color:#2a2c35}
+.bbx-stats{display:flex; flex-wrap:nowrap; align-items:stretch; row-gap:16px}
+.bbx-stats div{padding:0 clamp(18px,2.6vw,40px); border-left:1px solid #cdcbd9}
+.bbx-stats div:first-child{padding-left:14px; border-left:0}
+.bbx-stats b{display:block; font-size:clamp(28px,2.6vw,38px); font-weight:800; letter-spacing:-.02em; color:var(--bbx-ink)}
+.bbx-stats small{display:block; white-space:nowrap; margin-top:4px; font:400 15.5px 'DM Sans',sans-serif; color:#4b4f5c}
+
+/* ---------- gambar 3D + mata animasi ---------- */
+.bbx-art{position:relative; margin:-110px clamp(-50px,-3vw,0px) -40px -40px}
+.bb-hero{position:relative; width:100%; max-width:900px; margin-left:auto; aspect-ratio:1/1; animation:bb-float 6s ease-in-out infinite; --look-x:0px; --look-y:0px}
+.bb-hero img{width:100%; height:100%; display:block}
+.bb-eye{
+  position:absolute; left:var(--x); top:var(--y); width:1.10%; height:2.03%; border-radius:22%;
+  background:#9ff9f7; pointer-events:none;
+  box-shadow:0 0 3px 1px rgba(120,245,245,.95),0 0 9px 2px rgba(40,210,230,.55);
+  transform:translate(-50%,-50%) translate(var(--look-x),var(--look-y)) scaleY(var(--blink,1));
+  transition:transform .18s ease-out;
+}
+.bb-hero.is-blinking .bb-eye{--blink:.12; transition-duration:.07s}
+@keyframes bb-float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+
+/* ---------- daun blur di pinggir ---------- */
+.bb-leaves{position:absolute; inset:0; pointer-events:none; z-index:0}
+.bb-leaf{position:absolute; width:clamp(220px,32vw,540px); height:auto; opacity:.92; animation:bb-sway 10s ease-in-out infinite; will-change:transform}
+.bb-leaf--tr{top:-14%; right:-9%; transform-origin:100% 0}
+.bb-leaf--bl{bottom:-16%; left:-9%; transform-origin:0 100%; animation-delay:-3s}
+.bb-leaf--br{bottom:-18%; right:-8%; width:clamp(170px,24vw,420px); transform-origin:100% 100%; animation-delay:-6s; opacity:.82}
+@keyframes bb-sway{0%,100%{transform:rotate(0) scale(1)}50%{transform:rotate(2.2deg) scale(1.02)}}
+
+/* ---------- responsif ---------- */
+@media(max-width:1100px){
+  .bbx-header .main-nav.bbx-nav{gap:20px}
+  .bbx-header .main-nav.bbx-nav a{font-size:15px}
+  .bbx-login,.bbx-dlapp{padding:0 18px; font-size:15px}
+}
+@media(max-width:900px){
+  .bbx-header{height:62px; margin-bottom:-78px; padding:0 10px 0 16px}
+  .bbx-brand span{font-size:24px}
+  .bbx-brand img{width:38px}
+  .bbx-header .main-nav.bbx-nav{
+    display:none; position:absolute; top:70px; left:0; right:0; flex-direction:column; gap:0; padding:10px;
+    background:rgba(255,255,255,.96); border-radius:22px; box-shadow:0 16px 36px rgba(70,60,120,.16);
+  }
+  .bbx-header .main-nav.bbx-nav.open{display:flex}
+  .bbx-header .main-nav.bbx-nav a{padding:13px 14px; border-radius:12px}
+  .bbx-header .main-nav.bbx-nav a:hover{background:#f3f2fa}
+  .bbx-actions{margin-left:auto}
+  .bbx-login{display:none}
+  .bbx-dlapp{height:44px; padding:0 16px; font-size:14px}
+  .bbx-menu{display:block; margin-left:4px}
+  .bbx-hero{min-height:0; padding:112px 20px 40px}
+  .bbx-inner{grid-template-columns:minmax(0,1fr); gap:6px}
+  .bbx-copy{text-align:left}
+  .bbx-art{margin:0 -6px; order:2}
+  .bbx-ctas,.bbx-chips,.bbx-stats{flex-wrap:wrap}
+  .bb-hero{margin:0 auto; max-width:640px}
+}
+@media(max-width:520px){
+  .bbx-dlapp span{display:none}
+  .bbx-dlapp{width:44px; padding:0; justify-content:center}
+  .bbx-kicker{font-size:12px; margin-bottom:16px}
+  .bbx-copy h1{font-size:clamp(40px,12vw,52px)}
+  .bbx-lead{font-size:16px; margin-bottom:26px}
+  .bbx-ctas{flex-direction:column; gap:12px}
+  .bbx-btn{height:56px; justify-content:center; font-size:16px}
+  .bbx-chips{gap:8px; margin-bottom:34px}
+  .bbx-chips span{height:40px; padding:0 14px; font-size:13.5px}
+  .bbx-stats div{padding:0 16px}
+  .bbx-stats div:first-child{padding-left:4px}
+  .bbx-stats b{font-size:26px}
+  .bbx-stats small{font-size:12.5px}
+  .bb-leaf{width:200px}
+  .bb-leaf--br{display:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .bb-hero,.bb-leaf{animation:none}
+  .bb-eye{transition:none}
+}

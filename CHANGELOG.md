@@ -1,5 +1,10 @@
 # Changelog
 
+## Web v1.4.1 — 5 Desember 2026
+
+- **Landing page baru:** header kapsul melayang (Features, How to Use, Download, Support, Log in, Download App), background gradasi lavender dengan sinar halus, judul "Your Little Assistant, Everywhere.", tombol Download for Windows/macOS, chip fitur, dan baris info. Gambar 3D booth BalBul (render Blender, WebP ±64 KB / ±127 KB untuk layar retina) dengan mata BalBul yang kedip, lirik-lirik sendiri, dan ngikutin kursor. Daun blur di pojok layar bergoyang pelan. Animasi mati otomatis kalau pengguna memilih "kurangi gerakan".
+- **Tanya BalBul di HP:** chat sekarang satu layar penuh, tanpa kotak di dalam kotak. Sapaan, tombol Home/Keluar, judul, dan teks petunjuk disembunyikan saat di tab BalBul AI; menu tab dirampingkan; tombol contoh cepat jadi satu baris yang bisa digeser; kolom ketik menempel di bawah. Tampilan desktop tidak berubah.
+
 ## v1.0.21 — 4 Desember 2026
 
 - **Kalender popup:** klik hari & tanggal di bawah "Selamat pagi" (Dashboard) untuk membuka kalender bulanan. Tiap tanggal menampilkan tanggal Hijriah kecil dan titik penanda: merah = libur nasional, oranye = cuti bersama, hijau = hari besar Islam, biru = deadline/pengingat (termasuk deadline proyek). Klik tanggal untuk melihat rinciannya, ada juga daftar "Tanggal penting" per bulan.
