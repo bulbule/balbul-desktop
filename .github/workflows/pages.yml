@@ -4,6 +4,11 @@ on:
     branches: [main]
     paths: ['web/**', '.github/workflows/pages.yml']
   workflow_dispatch:
+  # Selama sumber GitHub Pages masih "Deploy from a branch", GitHub ikut menerbitkan README
+  # dan bisa menimpa web app. Jalankan ulang deploy ini setiap proses bawaan itu selesai.
+  workflow_run:
+    workflows: ['pages build and deployment']
+    types: [completed]
 permissions:
   contents: read
   pages: write

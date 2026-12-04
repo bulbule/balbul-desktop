@@ -296,6 +296,138 @@ function otherTaskRow(t) {
     when ? h('span', { class: 'when' }, fmtWhen(when)) : null);
 }
 
+// ---------- Popup kalender (libur nasional, hari besar Islam, Hijriah, deadline) ----------
+const CAL = window.balbulCalendar;
+let calMonth = null, calSelected = null, calAnchor = null;
+const MONTHS_ID = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember'];
+function hijriLabel(date) {
+  const hj = CAL?.hijriFor(date);
+  return hj ? `${hj.day} ${hj.monthName} ${hj.year} H` : '';
+}
+function calKey(date) { return CAL ? CAL.keyOf(date) : date.toISOString().slice(0, 10); }
+function deadlinesOn(key) {
+  const out = [];
+  const same = (iso) => iso && calKey(new Date(iso)) === key;
+  for (const t of tasks) {
+    if (t.kind === 'reminder') { if (same(t.reminder_at)) out.push({ kind: 'reminder', title: t.title, time: t.reminder_at, done: t.status === 'done' }); }
+    else if (same(t.deadline)) out.push({ kind: 'task', title: t.title, time: t.deadline, done: t.status === 'done' });
+  }
+  for (const t of projectOtherTasks) if (same(t.kind === 'reminder' ? t.reminder_at : t.due_at)) out.push({ kind: t.kind === 'reminder' ? 'reminder' : 'task', title: `${t.title} (oleh ${personLabel(t.owner_id)})`, time: t.kind === 'reminder' ? t.reminder_at : t.due_at, done: t.status === 'completed' });
+  for (const p of projects) if (same(p.deadline)) out.push({ kind: 'project', title: `Deadline proyek ${p.emoji} ${p.title}`, time: p.deadline, done: false });
+  return out.sort((a, b) => Date.parse(a.time) - Date.parse(b.time));
+}
+function toggleCalendar(anchor) {
+  const open = $('#cal-pop');
+  if (open) { closeCalendar(); return; }
+  calAnchor = anchor;
+  const now = new Date();
+  calMonth = new Date(now.getFullYear(), now.getMonth(), 1);
+  calSelected = calKey(now);
+  sfx('expand');
+  renderCalendar();
+  setTimeout(() => document.addEventListener('mousedown', calOutside), 0);
+  document.addEventListener('keydown', calKeys);
+}
+function closeCalendar() {
+  $('#cal-pop')?.remove();
+  document.removeEventListener('mousedown', calOutside);
+  document.removeEventListener('keydown', calKeys);
+}
+function calOutside(e) { if (!e.target.closest('#cal-pop') && !e.target.closest('.date-btn')) closeCalendar(); }
+function calKeys(e) {
+  if (e.key === 'Escape') closeCalendar();
+  else if (e.key === 'ArrowLeft' && e.altKey) shiftCalendar(-1);
+  else if (e.key === 'ArrowRight' && e.altKey) shiftCalendar(1);
+}
+function shiftCalendar(step) { calMonth = new Date(calMonth.getFullYear(), calMonth.getMonth() + step, 1); sfx('select'); renderCalendar(); }
+function renderCalendar() {
+  if (!CAL) return;
+  const y = calMonth.getFullYear(), m = calMonth.getMonth();
+  const todayKey = calKey(new Date());
+  const first = new Date(y, m, 1, 12);
+  const daysIn = new Date(y, m + 1, 0).getDate();
+  const hStart = CAL.hijriFor(first), hEnd = CAL.hijriFor(new Date(y, m, daysIn, 12));
+  const hijriRange = hStart && hEnd ? (hStart.month === hEnd.month ? `${hStart.monthName} ${hStart.year} H` : `${hStart.monthName}${hStart.year !== hEnd.year ? ' ' + hStart.year : ''} – ${hEnd.monthName} ${hEnd.year} H`) : '';
+  const cells = [];
+  for (let i = 0; i < first.getDay(); i++) cells.push(h('div', { class: 'cal-cell empty' }));
+  const monthEvents = [];
+  for (let d = 1; d <= daysIn; d++) {
+    const date = new Date(y, m, d, 12);
+    const key = calKey(date);
+    const ev = CAL.eventsFor(date);
+    const dl = deadlinesOn(key);
+    const hj = CAL.hijriFor(date);
+    const national = ev.some((e) => e.type === 'national');
+    const leave = ev.some((e) => e.type === 'leave');
+    const islam = ev.some((e) => e.islam);
+    for (const e of ev) monthEvents.push({ d, ...e });
+    const dots = [
+      national ? h('i', { class: 'dot holiday' }) : leave ? h('i', { class: 'dot leave' }) : null,
+      islam ? h('i', { class: 'dot islam' }) : null,
+      dl.some((x) => !x.done) ? h('i', { class: 'dot deadline' }) : null,
+    ].filter(Boolean);
+    cells.push(h('button', {
+      type: 'button',
+      class: `cal-cell${date.getDay() === 0 || national ? ' red' : ''}${leave && !national ? ' leave' : ''}${key === todayKey ? ' today' : ''}${key === calSelected ? ' selected' : ''}`,
+      title: [...ev.map((e) => e.name), ...dl.map((x) => x.title)].join('\n') || null,
+      onclick: () => { calSelected = key; sfx('select'); renderCalendar(); },
+    }, h('b', {}, String(d)), h('small', {}, hj ? String(hj.day) : ''), h('span', { class: 'cal-dots' }, dots)));
+  }
+
+  // detail tanggal terpilih
+  const [sy, sm, sd] = calSelected.split('-').map(Number);
+  const sel = new Date(sy, sm - 1, sd, 12);
+  const selEv = CAL.eventsFor(sel);
+  const selDl = deadlinesOn(calSelected);
+  const detailItems = [
+    ...selEv.map((e) => h('li', { class: `cal-item ${e.type}` }, h('i', { class: `dot ${e.type === 'national' ? 'holiday' : e.type === 'leave' ? 'leave' : 'islam'}` }),
+      h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur nasional' : e.type === 'leave' ? 'Cuti bersama' : 'Hari besar Islam · perkiraan'))),
+    ...selDl.map((x) => h('li', { class: `cal-item deadline${x.done ? ' done' : ''}` }, h('i', { class: 'dot deadline' }),
+      h('span', {}, `${x.kind === 'reminder' ? '⏰' : x.kind === 'project' ? '📁' : '📝'} ${x.title}`),
+      h('small', {}, new Date(x.time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + (x.done ? ' · selesai' : '')))),
+  ];
+  const detail = h('div', { class: 'cal-detail' },
+    h('div', { class: 'cal-detail-head' },
+      h('strong', {}, sel.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })),
+      h('small', {}, hijriLabel(sel))),
+    detailItems.length ? h('ul', {}, detailItems) : h('p', { class: 'cal-empty' }, 'Tidak ada libur atau deadline di tanggal ini.'));
+
+  const holidaysThisMonth = monthEvents.filter((e) => e.type === 'national' || e.type === 'leave' || e.islam);
+  const monthList = holidaysThisMonth.length ? h('div', { class: 'cal-month-list' },
+    h('div', { class: 'cal-section-title' }, `Tanggal penting ${MONTHS_ID[m]}`),
+    h('ul', {}, holidaysThisMonth.map((e) => h('li', { class: `cal-item ${e.type}` },
+      h('b', {}, String(e.d)), h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur' : e.type === 'leave' ? 'Cuti bersama' : 'Perkiraan'))))) : null;
+
+  const pop = h('div', { id: 'cal-pop', role: 'dialog', 'aria-label': 'Kalender' },
+    h('div', { class: 'cal-head' },
+      h('button', { type: 'button', class: 'cal-nav', 'aria-label': 'Bulan sebelumnya', onclick: () => shiftCalendar(-1) }, '‹'),
+      h('div', { class: 'cal-title' }, h('strong', {}, `${MONTHS_ID[m]} ${y}`), h('small', {}, hijriRange)),
+      h('button', { type: 'button', class: 'cal-nav', 'aria-label': 'Bulan berikutnya', onclick: () => shiftCalendar(1) }, '›')),
+    h('div', { class: 'cal-week' }, ['Min', 'Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab'].map((d, i) => h('span', { class: i === 0 ? 'red' : '' }, d))),
+    h('div', { class: 'cal-grid' }, cells),
+    h('div', { class: 'cal-legend' },
+      h('span', {}, h('i', { class: 'dot holiday' }), 'Libur nasional'), h('span', {}, h('i', { class: 'dot leave' }), 'Cuti bersama'),
+      h('span', {}, h('i', { class: 'dot islam' }), 'Hari besar Islam'), h('span', {}, h('i', { class: 'dot deadline' }), 'Deadline / pengingat'),
+      calKey(calMonth) !== calKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) ? h('button', { type: 'button', class: 'cal-today', onclick: () => { const n = new Date(); calMonth = new Date(n.getFullYear(), n.getMonth(), 1); calSelected = calKey(n); renderCalendar(); } }, 'Hari ini') : null),
+    detail,
+    monthList,
+    CAL.hasHolidayData(y) ? h('p', { class: 'cal-note' }, 'Libur sesuai SKB 3 Menteri. Tanggal Hijriah & hari besar Islam non-libur adalah perkiraan.')
+      : h('p', { class: 'cal-note' }, `Daftar libur resmi ${y} belum tersedia. Tanggal Hijriah tetap ditampilkan (perkiraan).`));
+
+  const old = $('#cal-pop');
+  if (old) old.replaceWith(pop); else document.body.append(pop);
+  // posisikan di bawah tulisan tanggal, tetap di dalam layar
+  const r = calAnchor?.getBoundingClientRect();
+  if (r) {
+    const w = pop.offsetWidth, hgt = pop.offsetHeight;
+    let left = Math.min(r.left, window.innerWidth - w - 12);
+    let top = r.bottom + 8;
+    if (top + hgt > window.innerHeight - 8) top = Math.max(8, window.innerHeight - hgt - 8);
+    pop.style.left = `${Math.max(8, left)}px`;
+    pop.style.top = `${top}px`;
+  }
+}
+
 function renderTasksView() {
   const now = new Date();
   let list, title, subtitle;
@@ -328,7 +460,10 @@ function renderTasksView() {
 
   const hero = h('header', { class: 'hero' },
     h('h1', {}, `Selamat ${greetingWord(now)}${name ? ', ' + name : ''} 👋`),
-    h('div', { class: 'date' }, now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })),
+    h('button', { class: 'date date-btn', type: 'button', title: 'Buka kalender', 'aria-haspopup': 'dialog', onclick: (e) => toggleCalendar(e.currentTarget) },
+      now.toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+      hijriLabel(now) ? h('span', { class: 'date-hijri' }, ` · ${hijriLabel(now)}`) : null,
+      h('span', { class: 'date-cal-ic', 'aria-hidden': 'true' }, ' 📅')),
     h('p', { class: 'lead' }, pending > 0
       ? `Ada ${pending} tugas yang menunggu hari ini. Ayo selesaikan bersama balBul!`
       : countable.length ? 'Semua tugas hari ini beres. Keren! ✨' : 'Belum ada tugas hari ini. Tambah sendiri, atau minta balBul di panel kanan.'));

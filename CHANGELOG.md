@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.21 — 4 Desember 2026
+
+- **Kalender popup:** klik hari & tanggal di bawah "Selamat pagi" (Dashboard) untuk membuka kalender bulanan. Tiap tanggal menampilkan tanggal Hijriah kecil dan titik penanda: merah = libur nasional, oranye = cuti bersama, hijau = hari besar Islam, biru = deadline/pengingat (termasuk deadline proyek). Klik tanggal untuk melihat rinciannya, ada juga daftar "Tanggal penting" per bulan.
+- Libur nasional & cuti bersama 2026 dan 2027 sesuai SKB 3 Menteri. Tanggal Hijriah mengikuti penetapan Indonesia (dikoreksi dari tanggal SKB, mis. 1 Syawal 1448 H = 10 Maret 2027); hari besar Islam yang bukan tanggal merah (awal Ramadhan, Nuzulul Quran, Arafah, Asyura, Nisfu Sya'ban) ditandai perkiraan.
+- Di bawah "Selamat pagi" sekarang juga tampil tanggal Hijriah hari ini.
+- Web: deploy web otomatis diulang setelah proses Pages bawaan GitHub selesai, supaya web app tidak tertimpa halaman README.
+
 ## v1.0.20 — 4 Desember 2026
 
 - **Folder Proyek:** To-Do bisa dikelompokkan ke folder proyek (misal 🎉 Milad Malika) dengan deadline proyek dan progress bar (contoh: 1 dari 3 selesai). Reminder tetap satu daftar, tapi bisa "nempel" ke proyek supaya ikut terlihat di foldernya. Tugas yang tidak masuk proyek ada di **Umum**.
