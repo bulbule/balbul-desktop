@@ -136,7 +136,7 @@
   .bbx-header .main-nav.bbx-nav a{padding:13px 14px; border-radius:12px}
   .bbx-header .main-nav.bbx-nav a:hover{background:#f3f2fa}
   .bbx-actions{margin-left:auto}
-  .bbx-login{display:none}
+  .bbx-login{height:44px; padding:0 16px; font-size:14px}
   .bbx-dlapp{height:44px; padding:0 16px; font-size:14px}
   .bbx-menu{display:block; margin-left:4px}
   .bbx-hero{min-height:0; padding:112px 20px 40px}
@@ -147,8 +147,11 @@
   .bb-hero{margin:0 auto; max-width:640px}
 }
 @media(max-width:520px){
+  .bbx-actions{gap:8px}
+  .bbx-login{height:40px; padding:0 14px}
+  .bbx-dlapp{height:40px}
   .bbx-dlapp span{display:none}
-  .bbx-dlapp{width:44px; padding:0; justify-content:center}
+  .bbx-dlapp{width:40px; padding:0; justify-content:center}
   .bbx-kicker{font-size:12px; margin-bottom:16px}
   .bbx-copy h1{font-size:clamp(40px,12vw,52px)}
   .bbx-lead{font-size:16px; margin-bottom:26px}
@@ -166,4 +169,13 @@
 @media(prefers-reduced-motion:reduce){
   .bb-hero,.bb-leaf{animation:none}
   .bb-eye{transition:none}
+}
+@media(max-width:400px){
+  .bbx-header{width:calc(100% - 24px); gap:10px; padding:0 8px 0 12px}
+  .bbx-brand{gap:8px}
+  .bbx-brand img{width:32px}
+  .bbx-brand span{font-size:20px}
+  .bbx-actions{gap:6px}
+  .bbx-login{padding:0 12px; font-size:13.5px}
+  .bbx-menu{margin-left:0; font-size:22px; padding:0 4px}
 }
