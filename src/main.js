@@ -884,12 +884,25 @@ function finishDrag() {
   // beri renderer waktu menerapkannya sebelum jendela dibesarkan lagi untuk balon
   charWin.webContents.send('character:edge', characterEdge);
   charWin.webContents.send('character:placement', { bubbleBelow });
-  setTimeout(() => {
+  // Saat jendela dibesarkan, Windows sempat menampilkan 1 frame lama yang menempel di pojok atas
+  // (robot "nongol" di atas sekejap). Jadi: renderer sembunyikan isi dulu, baru jendela dibesarkan,
+  // lalu renderer menampilkannya lagi setelah tata letak baru tergambar.
+  const bounds = dragMath.fullBounds({
+    left: drag.left, top: drag.top, edge: characterEdge, below: bubbleBelow, size, winW: WIN_W, bubbleH: BUBBLE_H,
+  });
+  let done = false;
+  const expand = () => {
+    if (done) return;
+    done = true;
+    clearTimeout(expandFallback);
+    ipcMain.removeListener('char:expand-ready', onReady);
     if (!charWin || charWin.isDestroyed() || dragStart) return;
-    charWin.setBounds(dragMath.fullBounds({
-      left: drag.left, top: drag.top, edge: characterEdge, below: bubbleBelow, size, winW: WIN_W, bubbleH: BUBBLE_H,
-    }), false);
-  }, 60);
+    charWin.setBounds(bounds, false);
+  };
+  const onReady = (event) => { if (charWin && event.sender === charWin.webContents) expand(); };
+  ipcMain.on('char:expand-ready', onReady);
+  const expandFallback = setTimeout(expand, 200);
+  charWin.webContents.send('character:expand-prep');
 }
 
 ipcMain.on('char:drag-start', () => {

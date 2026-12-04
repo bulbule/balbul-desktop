@@ -6,6 +6,7 @@
 - **Kerja bareng:** pemilik proyek bisa mengajak teman (web app → pilih proyek → Ajak teman). Anggota bisa melihat, menambah, dan mencentang to-do di proyek itu; semuanya realtime.
 - **BalBul AI bikin proyek:** "buat proyek Milad Malika deadline 20 Desember: edit video, desain poster" → folder + to-do langsung jadi. Bisa juga "tambahin ke proyek milad …".
 - **Desktop:** di "Semua tugas" ada baris folder proyek, header proyek (deadline, progress, anggota), pilihan Proyek di form tugas, dan to-do teman di proyek bersama bisa dicentang.
+- **Perbaikan geser robot:** setelah robot diseret lalu dilepas, tidak ada lagi "bayangan" robot 1 frame di atas sebelum pindah ke posisi kursor (isi jendela disembunyikan sebentar saat jendela dibesarkan lagi).
 - **Web app v1.4.0:** folder proyek lengkap (buat, edit, arsip, hapus, ajak/keluarkan teman). Foto profil di **Pesan** sekarang ikut warna balBul custom teman. Perbaikan: web yang dibuka dalam keadaan sudah login tidak lagi error di percobaan masuk pertama.
 
 ## v1.0.19 — 3 Desember 2026

@@ -2,7 +2,7 @@
 // Jembatan aman antara tampilan (HTML) dan "otak" aplikasi (main.js).
 const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const ALLOWED_EVENTS = ['tasks-changed', 'settings-changed', 'character:state', 'character:cursor', 'character:edge', 'character:placement', 'chat:open-conversation', 'chat:quick-reply', 'character:chat-message', 'character:share-received', 'share:ready', 'share:error', 'share:expired', 'share:closed', 'share:copied', 'share:pick-friend', 'receive:ready', 'receive:file', 'receive:error', 'receive:expired', 'receive:closed', 'update:state', 'ai:request', 'ai:clear'];
+const ALLOWED_EVENTS = ['tasks-changed', 'settings-changed', 'character:state', 'character:cursor', 'character:edge', 'character:placement', 'chat:open-conversation', 'chat:quick-reply', 'character:chat-message', 'character:share-received', 'share:ready', 'share:error', 'share:expired', 'share:closed', 'share:copied', 'share:pick-friend', 'receive:ready', 'receive:file', 'receive:error', 'receive:expired', 'receive:closed', 'update:state', 'ai:request', 'ai:clear', 'character:expand-prep'];
 
 contextBridge.exposeInMainWorld('balbul', {
   // penyimpanan sesi akun (terenkripsi oleh main process)
@@ -43,6 +43,7 @@ contextBridge.exposeInMainWorld('balbul', {
   dragStart: () => ipcRenderer.send('char:drag-start'),
   dragFrame: () => ipcRenderer.send('char:drag-frame'),
   dragEnd: () => ipcRenderer.send('char:drag-end'),
+  expandReady: () => ipcRenderer.send('char:expand-ready'),
   clickCharacter: () => ipcRenderer.send('char:click'),
   characterMenu: () => ipcRenderer.send('char:menu'),
   openDashboard: () => ipcRenderer.send('app:open-dashboard'),
