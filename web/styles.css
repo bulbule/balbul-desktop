@@ -251,3 +251,24 @@
 .task-project-tag{padding:2px 9px;border-radius:999px;border:1px solid #bdeef6;background:#ecfbfe;color:#0b6c7a;font-size:11.5px;font-weight:700;cursor:pointer}
 .task-owner-tag{padding:2px 9px;border-radius:999px;background:#f1f3f8;color:#55657a;font-size:11.5px}
 @media(max-width:650px){.project-head{padding:14px}.project-head-actions{width:100%}.project-chip{font-size:13px;padding:7px 11px}}
+
+/* ---------- Tanya BalBul di HP: layar penuh, tanpa kotak di dalam kotak ---------- */
+@media(max-width:650px){
+  .app-layout:has(#aiPanel:not(.hidden)){padding:0;margin:0;width:100%;min-height:0}
+  .app-layout:has(#aiPanel:not(.hidden)) .topbar,
+  .app-layout:has(#aiPanel:not(.hidden)) .app-version{display:none}
+  .app-layout:has(#aiPanel:not(.hidden)) .workspace{display:flex;flex-direction:column;height:100dvh;min-height:0;border:0;border-radius:0;overflow:hidden;background:#0b161c}
+  .app-layout:has(#aiPanel:not(.hidden)) .sidepanel{flex:none;grid-auto-rows:56px;padding:6px 8px;gap:4px;border-bottom:1px solid #dcecef;background:#f8fcfd}
+  .app-layout:has(#aiPanel:not(.hidden)) .sidepanel .nav,
+  .app-layout:has(#aiPanel:not(.hidden)) .sidepanel .nav.active{height:50px;min-height:50px;max-height:50px;padding:4px 2px;gap:3px;font-size:10px}
+  .app-layout:has(#aiPanel:not(.hidden)) .sidepanel .nav-icon{width:20px;height:20px}
+  .app-layout:has(#aiPanel:not(.hidden)) .content{flex:1;min-height:0;display:flex}
+  #aiPanel.ai-panel:not(.hidden){flex:1 1 0;min-width:0;width:100%;min-height:0;padding:0;gap:0;background:radial-gradient(120% 70% at 50% -10%,#14404f 0,#0b161c 62%)}
+  #aiPanel .section-head,#aiPanel .ai-hint{display:none}
+  #aiPanel .ai-log{flex:1;min-height:0;max-height:none;padding:16px 14px 10px;border:0;border-radius:0;background:transparent;box-shadow:none}
+  #aiPanel .ai-msg{max-width:86%;font-size:15px}
+  #aiPanel .ai-chips{flex:none;min-width:0;max-width:100%;flex-wrap:nowrap;overflow-x:auto;gap:7px;padding:4px 12px 10px;scrollbar-width:none;-webkit-overflow-scrolling:touch}
+  #aiPanel .ai-chips::-webkit-scrollbar{display:none}
+  #aiPanel .ai-chips button{flex:none;white-space:nowrap;padding:7px 12px;font-size:12.5px;color:#cdeff5;background:rgba(255,255,255,.06);border:1px solid rgba(53,224,255,.3)}
+  #aiPanel .ai-form{flex:none;margin:0 10px calc(10px + env(safe-area-inset-bottom));padding:5px 5px 5px 16px}
+}
