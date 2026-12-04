@@ -451,6 +451,22 @@ api.on('character:edge', (edge) => {
 api.on('character:placement', (placement) => {
   document.body.classList.toggle('bubble-below', !!placement?.bubbleBelow);
 });
+// Jendela akan dibesarkan setelah robot dilepas: sembunyikan isi sampai ukuran baru tergambar,
+// supaya tidak ada "bayangan" robot 1 frame di atas.
+let xferTimer = null;
+function endXfer() {
+  clearTimeout(xferTimer);
+  requestAnimationFrame(() => requestAnimationFrame(() => document.body.classList.remove('xfer')));
+}
+api.on('character:expand-prep', () => {
+  document.body.classList.add('xfer');
+  clearTimeout(xferTimer);
+  xferTimer = setTimeout(() => document.body.classList.remove('xfer'), 400); // cadangan
+  requestAnimationFrame(() => requestAnimationFrame(() => api.expandReady?.()));
+});
+window.addEventListener('resize', () => {
+  if (document.body.classList.contains('xfer') && window.innerHeight > (img.offsetHeight || 0) * 1.3) endXfer();
+});
 img.addEventListener('pointerenter', () => setInteractive(true));
 img.addEventListener('mouseenter', () => setInteractive(true));
 img.addEventListener('pointerdown', (e) => {
