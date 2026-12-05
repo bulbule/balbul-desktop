@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.23 — 5 Desember 2026
+
+- **Sinkron Notion (2 arah):** di Pengaturan → Sinkron Notion, tempel token integrasi Notion dan link database. To-do & pengingat balBul masuk ke Notion, baris baru di Notion masuk ke balBul, dan centang/judul/tanggal/hapus ikut di kedua sisi (cek tiap 2 menit, dan beberapa detik setelah ada perubahan di balBul). Kolom "Selesai", "Deadline", dan "balBul ID" dibuat otomatis di database. Token disimpan terenkripsi di komputer. Tugas bersama teman tidak ikut.
+
 ## v1.0.22 — 5 Desember 2026
 
 - **BalBul Drop di Mac:** file yang diseret ke robot sekarang bisa diterima. Sebelumnya di Mac jendela robot yang "tembus klik" tidak menerima event drag dari macOS, jadi drop tidak pernah terdeteksi. Sekarang posisi kursor dicek tiap 60 ms (khusus Mac) dan robot langsung siap menerima file begitu kursor ada di atasnya.

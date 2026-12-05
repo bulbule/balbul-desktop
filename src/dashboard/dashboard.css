@@ -671,3 +671,8 @@ html.theme-dark .desktop-share-card { background: #f4fbff; }
 .cal-month-list .cal-item.leave b { color: #c2410c; }
 .cal-month-list .cal-item.islamic b { color: #16a34a; }
 .cal-note { margin: 10px 2px 0; font-size: 10.5px; color: var(--muted); }
+
+/* Sinkron Notion */
+.notion-ctl { display:flex; flex-direction:column; gap:6px; min-width:240px; align-items:stretch; }
+.notion-ctl input { font:inherit; font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border, #ccc); background:transparent; color:inherit; }
+.notion-ctl .update-status { text-align:right; }
