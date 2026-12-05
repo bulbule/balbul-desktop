@@ -1,0 +1,92 @@
+/* ===== Tema pixel BalBul: hero pixel + section bawah senada (lavender, sudut tegas, bayangan kotak) ===== */
+#landingView{
+  --page:#efedf8; --page-2:#e8e7f6; --ink:#17182a; --ink-2:#55597a; --sea:#0aa9bd; --teal:#16c3d6;
+  --px-line:#dcd9f0; --px-shadow:#d3d0ec; --px-font:'Pixelify Sans','Plus Jakarta Sans',system-ui,sans-serif;
+  background:var(--page);
+}
+
+/* ---------- hero pixel art ---------- */
+.pxh{position:relative; width:100%; max-width:900px; margin-left:auto; aspect-ratio:1/1}
+.pxh-l{position:absolute; inset:0; width:100%; height:100%; image-rendering:pixelated; pointer-events:none; user-select:none}
+.pxh-glow{animation:pxh-glow 1.8s steps(3,jump-none) infinite alternate}
+.pxh-h0{animation:pxh-type .7s steps(1,end) infinite}
+.pxh-h1{animation:pxh-type .7s steps(1,end) infinite reverse}
+.pxh.is-resting .pxh-h0,.pxh.is-resting .pxh-h1{animation-play-state:paused}
+@keyframes pxh-glow{from{opacity:1}to{opacity:.35}}
+@keyframes pxh-type{0%{opacity:1}50%{opacity:0}}
+.pxh-eye{
+  position:absolute; left:calc(var(--ex) / 400 * 100%); top:50%;
+  width:1%; height:2%; background:#a4fbf8; box-shadow:0 0 4px rgba(70,232,255,.9);
+  transform:translate(var(--tx,0px), var(--ty,0px));
+}
+.pxh.is-blinking .pxh-eye{height:.25%; top:51%}
+@media(max-width:900px){.pxh{margin:0 auto; max-width:640px}}
+
+/* daun pixel di pinggir hero: sprite 2 frame yang goyang */
+.px-leaves{position:absolute; inset:0; pointer-events:none; z-index:0; overflow:hidden}
+.px-leaf{position:absolute; width:clamp(200px,30vw,480px); aspect-ratio:1/1; image-rendering:pixelated;
+  background-size:200% 100%; background-repeat:no-repeat; animation:px-sway 1.6s steps(1,end) infinite; opacity:.95}
+.px-leaf--tr{top:-8%; right:-6%; background-image:url(./assets/hero-pixel/leaf-tr.png)}
+.px-leaf--bl{bottom:-5%; left:-12%; width:clamp(170px,21vw,330px); background-image:url(./assets/hero-pixel/leaf-bl.png); animation-delay:-.5s}
+.px-leaf--br{bottom:-12%; right:-5%; width:clamp(160px,22vw,360px); background-image:url(./assets/hero-pixel/leaf-br.png); animation-delay:-1.1s}
+@keyframes px-sway{0%{background-position:0 0}50%{background-position:100% 0}}
+@media(max-width:520px){.px-leaf{width:190px}.px-leaf--br{display:none}}
+
+/* aksen font pixel di hero */
+.bbx-kicker{font-family:var(--px-font); font-weight:600; letter-spacing:.24em}
+.bbx-stats b{font-family:var(--px-font); font-weight:700; letter-spacing:0}
+
+/* ---------- judul section ---------- */
+#landingView .section-heading h2,#landingView .install-inner h2{font-family:var(--px-font); font-weight:700; letter-spacing:0; color:var(--ink)}
+#landingView .section-heading h2 span,#landingView .install-inner h2 span{color:var(--sea)}
+#landingView .section-heading p{color:var(--ink-2); font-size:14px}
+#landingView .section-heading .deco{color:var(--teal)}
+
+/* ---------- kartu fitur ---------- */
+.features-section{background:linear-gradient(180deg,var(--page) 0%,var(--page-2) 100%)}
+.feature-card{
+  border:2px solid var(--px-line); border-radius:4px; background:#fff;
+  box-shadow:6px 6px 0 var(--px-shadow);
+  transition:transform .12s steps(2), box-shadow .12s steps(2);
+}
+.feature-card:hover{transform:translate(-3px,-3px); box-shadow:9px 9px 0 var(--px-shadow)}
+.feature-card img,.step img,.footer-bot{image-rendering:pixelated}
+.feature-card h3,.step h3{font-family:var(--px-font)!important; font-weight:700; letter-spacing:0; color:var(--ink)}
+.feature-card h3{font-size:16px}
+.feature-card p,.step p{color:var(--ink-2)}
+
+/* ---------- cara pakai ---------- */
+.how-section{background:var(--page-2)}
+.step h3 i{
+  border-radius:0; width:26px; height:26px; background:var(--teal); color:#fff;
+  font:700 14px var(--px-font); box-shadow:3px 3px 0 #0b8797;
+}
+.step-arrow{color:var(--teal)}
+
+/* ---------- cara pasang (dulu navy, sekarang senada) ---------- */
+.install-section{background:linear-gradient(180deg,var(--page-2) 0%,var(--page) 100%); color:var(--ink)}
+.install-inner .eyebrow{font-family:var(--px-font); font-weight:600; color:var(--sea); letter-spacing:.24em}
+.install-lead{color:var(--ink-2); opacity:1}
+.install-tabs{gap:12px}
+.install-tabs button{
+  border:2px solid var(--px-line); background:#fff; color:var(--ink); border-radius:4px;
+  font:600 15px var(--px-font); padding:10px 22px; box-shadow:4px 4px 0 var(--px-shadow);
+  transition:transform .1s steps(2), box-shadow .1s steps(2);
+}
+.install-tabs button:hover{transform:translate(-2px,-2px); box-shadow:6px 6px 0 var(--px-shadow)}
+.install-tabs button.active{background:var(--teal); color:#fff; border-color:#0fb0c3; box-shadow:4px 4px 0 #0b8797}
+.install-panel{background:#fff; border:2px solid var(--px-line); border-radius:4px; box-shadow:8px 8px 0 var(--px-shadow); color:var(--ink)}
+.install-panel ol li::marker{font-family:var(--px-font); font-weight:700; color:var(--sea)}
+.install-panel code{background:#f1effa; color:#2b2d48; border:1px solid var(--px-line); border-radius:3px}
+.install-panel a{color:var(--sea); text-decoration:underline; text-underline-offset:3px}
+.install-note{color:var(--ink-2); opacity:1}
+
+/* ---------- footer ---------- */
+.site-footer{background:linear-gradient(180deg,var(--page) 0%,rgba(239,237,248,0) 42%) top/100% 100% no-repeat, var(--page) url(./assets/footer-land.png) center bottom/100% auto no-repeat}
+@media(max-width:650px){.site-footer{background:linear-gradient(180deg,var(--page) 0%,rgba(239,237,248,0) 42%) top/100% 100% no-repeat, var(--page) url(./assets/footer-land.png) center bottom/auto 215px no-repeat}}
+.footer-brand strong{font-family:var(--px-font)!important; font-weight:700; letter-spacing:0}
+
+@media(prefers-reduced-motion:reduce){
+  .pxh-glow,.pxh-h0,.pxh-h1,.px-leaf{animation:none}
+  .pxh-h1{opacity:0}
+}

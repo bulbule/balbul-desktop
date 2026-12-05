@@ -1,5 +1,12 @@
 # Changelog
 
+## Web v1.5.0 — 5 Desember 2026
+
+- **Hero pixel art:** gambar booth BalBul sekarang versi pixel art (±95 KB total). BalBul punya satu tangan bulat di samping yang geser-geser kayak pegang mouse, donat putih di bawahnya dengan cahaya biru berdenyut, mata kedip dan ngikutin kursor per 1 piksel. Ruangan dalam booth lebih terang, tepi gambar bersih tanpa titik hitam.
+- **Daun pixel** di pojok hero, goyang 2 frame.
+- **Tema pixel di seluruh landing:** latar lavender nyambung dari hero sampai footer; kartu fitur, nomor langkah, tab, dan panel Cara Pasang bergaya pixel (sudut tegas, bayangan kotak); judul section pakai font Pixelify Sans. Section Cara Pasang tidak lagi navy gelap.
+- **Link download Mac Intel** dipasang lagi di panduan Mac (sempat hilang di v1.4.2 bersama section download).
+
 ## Web v1.4.2 — 5 Desember 2026
 
 - Section "Get balBul for Desktop" dihapus karena tombol download sudah ada di hero. Menu **Download** dan tombol **Download App** di header sekarang mengarah ke tombol download di hero.
