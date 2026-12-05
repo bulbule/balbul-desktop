@@ -395,6 +395,14 @@ document.addEventListener('mouseleave', () => {
   document.body.classList.remove('lifted');
 });
 
+// macOS: proses utama mengirim posisi kursor saat jendela masih klik-tembus. Begitu kursor
+// (atau file yang sedang diseret) ada di atas robot, jendela dibuat bisa menerima drop.
+api.on?.('char:hover-probe', ({ x, y }) => {
+  if (interactive) return;
+  const r = wrap.getBoundingClientRect();
+  if (x >= r.left && x <= r.right && y >= r.top && y <= r.bottom) setInteractive(true);
+});
+
 // File drop target: only accept a file when the pointer is over the robot.
 let fileDragOver = false;
 function isRobotDrop(event) {
