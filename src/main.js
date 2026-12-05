@@ -609,6 +609,7 @@ function createCharacterWindow({ firstRun = false } = {}) {
   });
   charWin.setAlwaysOnTop(true, 'screen-saver');
   charWin.setIgnoreMouseEvents(true, { forward: true });
+  charIgnoring = true;
   lockNavigation(charWin);
   charWin.loadFile(path.join(__dirname, 'character', 'index.html'));
   charWin.once('ready-to-show', () => {
@@ -624,6 +625,7 @@ function createCharacterWindow({ firstRun = false } = {}) {
     charWin.webContents.send('character:edge', characterEdge);
     charWin.webContents.send('character:placement', { bubbleBelow });
     updateCursorPolling();
+    startHoverProbe();
     refreshState(true);
     if (firstRun) setTimeout(() => {
       setOverride('happy', 'Halo, saya BalBul, asisten reminder kecilmu.', 6000);
@@ -633,6 +635,7 @@ function createCharacterWindow({ firstRun = false } = {}) {
   charWin.on('closed', () => {
     if (dragTimer) clearInterval(dragTimer);
     dragTimer = null; dragStart = null; charWin = null;
+    stopHoverProbe();
     if (shareService.active) shareService.stop('character-closed');
   });
 }
@@ -841,8 +844,29 @@ ipcMain.handle('auth-storage:remove', () => {
 });
 
 ipcMain.on('char:ignore', (_e, ignore) => {
+  charIgnoring = !!ignore;
   if (charWin && !charWin.isDestroyed()) charWin.setIgnoreMouseEvents(!!ignore, { forward: true });
 });
+
+// macOS: jendela klik-tembus tidak menerima event mouse/drag dari OS (forward hanya jalan di
+// Windows), jadi file yang diseret ke robot tidak pernah memicu dragenter. Proses utama
+// mengintip posisi kursor dan memberi tahu renderer, supaya robot bisa jadi "padat" duluan.
+let charIgnoring = true;
+let hoverProbeTimer = null;
+function startHoverProbe() {
+  if (process.platform !== 'darwin' || hoverProbeTimer) return;
+  hoverProbeTimer = setInterval(() => {
+    if (!charWin || charWin.isDestroyed() || !charWin.isVisible() || !charIgnoring) return;
+    const p = screen.getCursorScreenPoint();
+    const b = charWin.getBounds();
+    if (p.x < b.x || p.y < b.y || p.x >= b.x + b.width || p.y >= b.y + b.height) return;
+    charWin.webContents.send('char:hover-probe', { x: p.x - b.x, y: p.y - b.y });
+  }, 60);
+}
+function stopHoverProbe() {
+  if (hoverProbeTimer) clearInterval(hoverProbeTimer);
+  hoverProbeTimer = null;
+}
 // ---- geser karakter ----
 // Jendela karakter besar dan transparan (ruang balon/QR), berat kalau digeser tiap frame.
 // Selama diseret jendela dikecilkan sebesar robot (robot menempel di sudut jendela, jadi

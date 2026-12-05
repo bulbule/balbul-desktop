@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.0.22 — 5 Desember 2026
+
+- **BalBul Drop di Mac:** file yang diseret ke robot sekarang bisa diterima. Sebelumnya di Mac jendela robot yang "tembus klik" tidak menerima event drag dari macOS, jadi drop tidak pernah terdeteksi. Sekarang posisi kursor dicek tiap 60 ms (khusus Mac) dan robot langsung siap menerima file begitu kursor ada di atasnya.
+
 ## Web v1.5.0 — 5 Desember 2026
 
 - **Hero pixel art:** gambar booth BalBul sekarang versi pixel art (±95 KB total). BalBul punya satu tangan bulat di samping yang geser-geser kayak pegang mouse, donat putih di bawahnya dengan cahaya biru berdenyut, mata kedip dan ngikutin kursor per 1 piksel. Ruangan dalam booth lebih terang, tepi gambar bersih tanpa titik hitam.
