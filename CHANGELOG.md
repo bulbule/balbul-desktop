@@ -1,5 +1,12 @@
 # Changelog
 
+## Web v1.4.2 — 5 Desember 2026
+
+- Section "Get balBul for Desktop" dihapus karena tombol download sudah ada di hero. Menu **Download** dan tombol **Download App** di header sekarang mengarah ke tombol download di hero.
+- Chip **How to Install** (menggantikan "Sync with Friends") langsung turun ke bagian cara pasang.
+- Chip versi **Latest v1.0.xx** (menggantikan "Always with You") otomatis mengikuti rilis terbaru di GitHub; tanggal rilis muncul saat disorot.
+- **3 Platforms** menampilkan info Windows 10/11, macOS 12+ (Apple Silicon & Intel), dan Web (HP & browser) saat disorot mouse atau di-tap.
+
 ## Web v1.4.1 — 5 Desember 2026
 
 - **Landing page baru:** header kapsul melayang (Features, How to Use, Download, Support, Log in, Download App), background gradasi lavender dengan sinar halus, judul "Your Little Assistant, Everywhere.", tombol Download for Windows/macOS, chip fitur, dan baris info. Gambar 3D booth BalBul (render Blender, WebP ±64 KB / ±127 KB untuk layar retina) dengan mata BalBul yang kedip, lirik-lirik sendiri, dan ngikutin kursor. Daun blur di pojok layar bergoyang pelan. Animasi mati otomatis kalau pengguna memilih "kurangi gerakan".
