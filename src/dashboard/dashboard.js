@@ -605,6 +605,49 @@ api.on('update:state', (state) => {
 });
 api.getUpdateState?.().then((state) => { updateState = state; if (view === 'settings') renderSettingsView(); }).catch(() => {});
 
+// ---------- sinkron Notion ----------
+let notionStatus = null;
+function notionStatusText(n) {
+  if (!n) return 'Memuat…';
+  if (n.busy) return 'Sedang sinkron…';
+  if (n.error) return n.error;
+  if (!n.connected) return 'Belum tersambung.';
+  const when = n.lastSync ? new Date(n.lastSync).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) : '–';
+  return `Tersambung ke "${n.databaseTitle}". Sinkron terakhir ${when}.`;
+}
+function notionControl() {
+  const n = notionStatus;
+  const status = h('span', { class: 'update-status' + (n?.error ? ' error' : ''), 'aria-live': 'polite' }, notionStatusText(n));
+  if (n?.connected) {
+    return h('div', { id: 'notion-ctl', class: 'update-ctl' }, status,
+      h('button', { class: 'icon-btn', type: 'button', disabled: !!n.busy, onclick: () => { notionStatus = { ...n, busy: true }; refreshNotionRow(); api.notionSync(); } }, 'Sinkron sekarang'),
+      h('button', { class: 'icon-btn', type: 'button', onclick: async () => { notionStatus = await api.notionDisconnect(); refreshNotionRow(); } }, 'Putuskan'));
+  }
+  const token = h('input', { type: 'password', placeholder: 'Token integrasi (ntn_…)', autocomplete: 'off' });
+  const db = h('input', { type: 'text', placeholder: 'Link database Notion' });
+  const btn = h('button', { class: 'cloud-btn', type: 'button', onclick: async () => {
+    btn.disabled = true; btn.textContent = 'Menyambung…';
+    const res = await api.notionConnect(token.value, db.value);
+    if (res.ok) notionStatus = res.status;
+    else notionStatus = { connected: false, error: res.error };
+    refreshNotionRow();
+  } }, 'Sambungkan');
+  return h('div', { id: 'notion-ctl', class: 'notion-ctl' }, token, db, btn, status);
+}
+function refreshNotionRow() {
+  const el = document.getElementById('notion-ctl');
+  if (el) el.replaceWith(notionControl());
+}
+function notionRow() {
+  const help = h('a', { href: '#', onclick: (e) => { e.preventDefault(); api.openExternalLink('https://www.notion.so/profile/integrations'); } }, 'Buat token di sini');
+  return settingRow('Sinkron Notion',
+    h('span', {}, 'To-do & pengingat sinkron 2 arah dengan satu database Notion. ', help,
+      ', lalu di database Notion: ••• → Connections → tambahkan integrasinya.'),
+    notionControl());
+}
+api.on('notion:status', (st) => { notionStatus = st; if (view === 'settings') refreshNotionRow(); });
+api.notionStatus?.().then((st) => { notionStatus = st; if (view === 'settings') refreshNotionRow(); }).catch(() => {});
+
 function renderSettingsView() {
   const s = settings;
   const sizeVal = h('span', {}, `${s.size}px`);
@@ -661,6 +704,7 @@ function renderSettingsView() {
     settingRow('Kata semangat', 'balBul sesekali menyemangati kalau masih ada tugas.', encourage),
     settingRow('Jam tidur balBul', 'Saat jam ini balBul tidur (pengingat tetap bunyi).', [time('quietStart'), '–', time('quietEnd')]),
     settingRow('Jalan otomatis saat Windows nyala', 'Hanya berfungsi di versi .exe hasil build (npm run dist).', check('autoStart')),
+    notionRow(),
     updateRow());
 }
 

@@ -8,6 +8,7 @@ const fs = require('fs');
 const crypto = require('crypto');
 const { autoUpdater } = require('electron-updater');
 const { ShareService } = require('./main/share-service');
+const { NotionSync } = require('./main/notion-sync');
 const ShareCard = require('../web/share-card');
 const QRCode = require('qrcode');
 
@@ -131,6 +132,41 @@ function broadcast(channel, payload) {
 }
 
 function saveTasks() {
+  writeJson(tasksPath(), tasks);
+  broadcast('tasks-changed', tasks);
+  refreshState(true);
+  if (notionSync) notionSync.localChanged();
+}
+
+// ---------------------------------------------------------------- sinkron Notion
+let notionSync = null;
+// Terapkan perubahan dari Notion ke tugas lokal (tanpa memicu sinkron balik).
+function applyNotionEdits(edits) {
+  const now = new Date().toISOString();
+  for (const e of edits) {
+    if (e.type === 'delete-local') { tasks = tasks.filter((t) => t.id !== e.taskId); continue; }
+    const v = e.values;
+    const date = isoOrNull(v.date);
+    if (e.type === 'create-local') {
+      if (tasks.some((t) => t.id === e.taskId)) continue;
+      tasks.push({
+        id: e.taskId, kind: 'task', repeat: 'none', title: v.title.slice(0, 200), description: null,
+        priority: 'medium', status: v.done ? 'done' : 'pending', deadline: date, reminder_at: null,
+        created_at: now, updated_at: now, reminded: true, overdue_notified: isPast(date), snooze_until: null, project_id: null,
+      });
+      continue;
+    }
+    const t = tasks.find((x) => x.id === e.taskId);
+    if (!t) continue;
+    if (v.title) t.title = v.title.slice(0, 200);
+    t.status = v.done ? 'done' : 'pending';
+    if (t.kind === 'reminder') {
+      if (date && date !== t.reminder_at) { t.reminder_at = date; t.reminded = isPast(date); t.snooze_until = null; }
+    } else if ((t.deadline || null) !== date) {
+      t.deadline = date; t.overdue_notified = isPast(date);
+    }
+    t.updated_at = now;
+  }
   writeJson(tasksPath(), tasks);
   broadcast('tasks-changed', tasks);
   refreshState(true);
@@ -726,6 +762,7 @@ ipcMain.handle('tasks:replace-cloud-personal', (event, list) => {
   cloudTasksLoaded = true;
   tasks = [...keep, ...valid];
   writeJson(tasksPath(), tasks);
+  if (notionSync) notionSync.localChanged();
   if (fresh.length === 1) {
     const t = fresh[0];
     const label = t.kind === 'reminder' ? 'pengingat' : 'to-do';
@@ -821,6 +858,13 @@ ipcMain.handle('sprite:get', (_e, name, noeyes) => {
 });
 ipcMain.handle('avatar:get', (_e, color) => coloredDataUrl(path.join(ROOT, 'assets', 'avatar.png'), color));
 ipcMain.handle('settings:get', () => settings);
+ipcMain.handle('notion:status', () => (notionSync ? notionSync.getStatus() : { connected: false }));
+ipcMain.handle('notion:connect', async (_e, token, database) => {
+  try { return { ok: true, status: await notionSync.connect(token, database) }; }
+  catch (err) { return { ok: false, error: err.message }; }
+});
+ipcMain.handle('notion:disconnect', () => notionSync.disconnect());
+ipcMain.handle('notion:sync', () => notionSync.syncNow());
 ipcMain.handle('settings:set', (_e, patch) => applySettings(patch));
 
 // Token sesi Supabase disimpan terenkripsi memakai Windows DPAPI melalui safeStorage.
@@ -1126,6 +1170,15 @@ app.whenReady().then(() => {
   }
   const loaded = readJson(tasksPath(), [], 'tugas');
   tasks = Array.isArray(loaded) ? loaded : [];
+  notionSync = new NotionSync({
+    userDataDir: app.getPath('userData'),
+    safeStorage,
+    getTasks: () => tasks,
+    applyLocal: applyNotionEdits,
+    newId: () => crypto.randomUUID(),
+    onStatus: (status) => { if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('notion:status', status); },
+  });
+  notionSync.start();
 
   createTray();
   createCharacterWindow({ firstRun: firstInstall });
