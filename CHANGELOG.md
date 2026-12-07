@@ -1,5 +1,18 @@
 # Changelog
 
+## v1.0.24 — 7 Desember 2026
+
+- **To-Do dan Pengingat dibedakan jelas.** Daftar dibagi jadi 📝 To-Do dan 🔔 Pengingat. To-Do punya lingkaran centang: diklik, judulnya dicoret lalu turun ke bagian "Sudah selesai". Pengingat tidak dicentang, pakai ikon lonceng (🔁 kalau berulang) dan tombol **Oke** kalau jamnya sudah lewat. Tombol tambah jadi "📝 + To-Do" dan "🔔 + Pengingat".
+- **Share ke Teman langsung ke daftar teman.** Setelah drag file ke robot dan klik Share ke Teman, halaman Teman langsung menampilkan daftar teman paling atas (disorot) dengan tombol "Kirim link". Judul & deskripsi halaman Teman dihapus, dan teks "null" yang nyasar di halaman itu sudah hilang.
+- **balBul naik ke Dashboard.** Gambar robot di bawah chat Tanya balBul diganti robot aslinya: saat Dashboard dibuka, balBul di desktop terbang ke situ, lalu bereaksi waktu kamu ngobrol (tanda tanya saat mengetik, mikir saat menunggu, mata ^ ^ saat menjawab, loncat senang saat berhasil bikin to-do/pengingat). Dashboard ditutup atau di-minimize → balBul terbang balik ke tempatnya. Bisa dimatikan di Pengaturan → "balBul pindah ke Dashboard".
+- **Tanya balBul paham kalender Indonesia.** AI sekarang membaca daftar libur nasional, cuti bersama, hari besar Islam (dengan tanggal Hijriah), dan hari peringatan yang tidak libur (Hari Ibu, Hari Guru, Hari Santri, dll) untuk 13 bulan ke depan. Bisa disuruh bikin reminder H-1 semua hari besar sekaligus dalam satu folder, plus to-do feed ucapan (ide konten + teks ucapan) kalau diminta. Satu chat bisa membuat sampai 80 item.
+- **Rutinitas kesehatan lewat chat:** minum air (takaran gelas/liter, tiap jam di jam produktif), program diet, dan jadwal gym.
+- Kalender popup: titik ungu untuk hari peringatan, ditambah awal Rajab, 10 malam terakhir Ramadhan, awal Dzulhijjah, dan Tarwiyah (perkiraan).
+
+## Web v1.6.0 — 7 Desember 2026
+
+- **Traktir balBul (donasi QRIS):** tombol di menu (Donate), footer, dan tombol melayang di pojok kiri bawah. Popup berisi QRIS, ucapan terima kasih, running text nama donatur, dan form unggah bukti transfer (nama, nominal & pesan opsional, bisa tampil sebagai "Hamba Allah"). Bukti disimpan privat di Supabase; nama tampil di running text setelah disetujui pemilik.
+
 ## v1.0.23 — 5 Desember 2026
 
 - **Sinkron Notion (2 arah):** di Pengaturan → Sinkron Notion, tempel token integrasi Notion dan link database. To-do & pengingat balBul masuk ke Notion, baris baru di Notion masuk ke balBul, dan centang/judul/tanggal/hapus ikut di kedua sisi (cek tiap 2 menit, dan beberapa detik setelah ada perubahan di balBul). Kolom "Selesai", "Deadline", dan "balBul ID" dibuat otomatis di database. Token disimpan terenkripsi di komputer. Tugas bersama teman tidak ikut.

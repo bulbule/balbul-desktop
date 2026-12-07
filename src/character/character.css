@@ -469,3 +469,17 @@ body.dragging #countdown { display: none; }
 
 /* sembunyikan isi sebentar saat jendela dibesarkan setelah diseret (cegah frame 'bayangan') */
 body.xfer #stage { visibility: hidden; }
+
+/* ---------- v1.0.24: robot menempel di panel chat Dashboard ---------- */
+body.docked #stage { inset: 0; top: 0; bottom: 0; justify-content: flex-end; align-items: center !important; }
+body.docked #char-wrap { width: var(--size); height: var(--size); }
+body.docked #bubble, body.docked #ai-chat, body.docked #countdown, body.docked #share-box { display: none !important; }
+body.docked #char { cursor: pointer; }
+body.dock-flying #body { animation: dock-fly .48s ease-in-out; }
+@keyframes dock-fly { 30% { transform: translateY(-6%) rotate(-6deg) scale(1.04); } 70% { transform: translateY(-3%) rotate(4deg); } }
+body.docked #char-wrap.dock-hop { animation: dock-hop .85s ease-out; }
+@keyframes dock-hop { 0%, 100% { transform: none; } 25% { transform: translateY(-12%) scaleY(1.04); } 45% { transform: translateY(0) scaleY(.94) scaleX(1.05); } 65% { transform: translateY(-5%); } }
+body.docked #ai-ask { top: 2%; left: 74%; }
+#ai-ask.typing { animation: ask-bob 1.2s steps(2, end) infinite; }
+#ai-ask.busy { animation: ask-wiggle .5s steps(2, end) infinite; }
+@media (prefers-reduced-motion: reduce) { body.dock-flying #body, body.docked #char-wrap.dock-hop, #ai-ask.typing { animation: none; } }

@@ -9,8 +9,8 @@ const PRIORITY_LABEL = { low: 'Low', medium: 'Medium', high: 'High', urgent: 'Ur
 const REMIND_OPTIONS = ['0', '10', '30', '60', '1440'];
 const REPEAT_LABEL = { daily: 'tiap hari', weekdays: 'hari kerja', weekly: 'tiap minggu' };
 const KIND_HINT = {
-  task: 'Punya deadline. balBul akan mengingatkan, dan ngomel kalau kamu telat.',
-  reminder: 'Pengingat santai, misalnya "jam 17.00 pulang ke MBS". Tanpa deadline, balBul tidak marah.',
+  task: 'Pekerjaan yang dicentang kalau sudah beres. Boleh pakai deadline; balBul ngomel kalau telat.',
+  reminder: 'Cuma bunyi di jam tertentu, tidak perlu dicentang. Misal "minum air tiap jam" atau "jam 17.00 pulang".',
 };
 const isReminder = (t) => t.kind === 'reminder';
 
@@ -171,14 +171,32 @@ function whenLabel(t) {
   return h('span', { class: `when${late ? ' late' : ''}` }, (late ? 'Telat · ' : '') + fmtWhen(t.deadline));
 }
 
+// Centang to-do: judul dicoret dulu (animasi), baru pindah ke bawah (grup "Sudah selesai").
+const completingIds = new Set();
+function checkTodo(row, done, apply) {
+  sfx(done ? 'check' : 'uncheck');
+  if (!done || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
+  row.classList.add('completing');
+  completingIds.add(row.dataset.id);
+  setTimeout(() => { completingIds.delete(row.dataset.id); apply(); }, 650);
+}
+// Pengingat tidak dicentang seperti to-do: pakai ikon lonceng + tombol "Oke" kalau sudah lewat.
+function reminderIcon(t) {
+  const rep = t.repeat && t.repeat !== 'none';
+  return h('span', { class: `kind-ic reminder${rep ? ' repeat' : ''}`, title: rep ? 'Pengingat berulang' : 'Pengingat', 'aria-hidden': 'true' }, rep ? '🔁' : '🔔');
+}
 function taskRow(t) {
   const proj = t.project_id && activeProject === 'all' ? projectById(t.project_id) : null;
-  const meta = [isReminder(t) ? 'Pengingat' : 'Tugas', proj ? `${proj.emoji} ${proj.title}` : null, t.description || null].filter(Boolean).join(' · ');
-  return h('div', { class: `task ${t.status}${isReminder(t) ? ' is-reminder' : ''}` },
-    h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': 'Tandai selesai', onchange: (e) => { sfx(e.target.checked ? 'check' : 'uncheck'); api.toggleTask(t.id); } }),
+  const rem = isReminder(t);
+  const meta = [proj ? `${proj.emoji} ${proj.title}` : null, t.description || null].filter(Boolean).join(' · ');
+  const past = rem && t.status === 'pending' && t.reminder_at && Date.parse(t.reminder_at) <= Date.now() && (!t.repeat || t.repeat === 'none');
+  const row = h('div', { class: `task ${t.status}${rem ? ' is-reminder' : ' is-todo'}`, 'data-id': t.id },
+    rem ? reminderIcon(t)
+      : h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': t.status === 'done' ? 'Batalkan selesai' : 'Tandai selesai', onchange: (e) => checkTodo(row, e.target.checked, () => api.toggleTask(t.id)) }),
     h('div', { class: 'body' },
-      h('div', { class: 'title' }, t.title),
-      h('div', { class: 'desc' }, meta)),
+      h('div', { class: 'title' }, h('span', { class: 'title-text' }, t.title)),
+      h('div', { class: 'desc' }, h('span', { class: `kind-tag ${rem ? 'reminder' : 'todo'}` }, rem ? 'Pengingat' : 'To-Do'), meta ? ` · ${meta}` : '')),
+    past ? h('button', { class: 'icon-btn ack-btn', type: 'button', title: 'Tandai sudah diingatkan', onclick: () => { sfx('complete'); api.ackTask(t.id); } }, 'Oke') : null,
     h('span', { class: `chip ${t.priority}` }, PRIORITY_LABEL[t.priority]),
     whenLabel(t),
     h('div', { class: 'row-actions' },
@@ -189,6 +207,17 @@ function taskRow(t) {
         title: 'Hapus',
         onclick: () => { if (confirm(`Hapus "${t.title}"?`)) { sfx('delete'); api.deleteTask(t.id); } },
       }, 'Hapus')));
+  return row;
+}
+// Satu grup daftar (To-Do / Pengingat) dengan judul, jumlah, dan bagian "Sudah selesai" di bawah.
+function taskGroup(kind, rows, doneRows, extraHint) {
+  const label = kind === 'reminder' ? '🔔 Pengingat' : '📝 To-Do';
+  const hint = extraHint || (kind === 'reminder' ? 'Bunyi di jam yang ditentukan, tidak perlu dicentang.' : 'Centang kalau sudah dikerjakan.');
+  const kids = [h('div', { class: 'group-head' }, h('strong', {}, label), h('span', { class: 'group-count' }, String(rows.length)), h('small', {}, hint))];
+  if (rows.length) kids.push(h('div', { class: 'list' }, rows));
+  else kids.push(h('div', { class: 'group-empty' }, kind === 'reminder' ? 'Belum ada pengingat aktif.' : 'Tidak ada to-do yang menunggu. 🎉'));
+  if (doneRows.length) kids.push(h('div', { class: 'done-divider' }, h('span', {}, `✓ Sudah selesai · ${doneRows.length}`)), h('div', { class: 'list done-list' }, doneRows));
+  return h('section', { class: `task-group ${kind}` }, kids);
 }
 
 function greetingWord(now) {
@@ -284,16 +313,19 @@ function otherTaskRow(t) {
   const done = t.status === 'completed';
   const reminder = t.kind === 'reminder';
   const when = reminder ? t.reminder_at : t.due_at;
-  return h('div', { class: `task ${done ? 'done' : 'pending'}${reminder ? ' is-reminder' : ''} is-other` },
-    h('input', { type: 'checkbox', checked: done, 'aria-label': 'Tandai selesai', onchange: async (e) => {
-      sfx(e.target.checked ? 'check' : 'uncheck');
-      const now = new Date().toISOString();
-      const { error } = await cloud.from('tasks').update({ status: e.target.checked ? 'completed' : 'pending', completed_at: e.target.checked ? now : null, updated_at: now }).eq('id', t.id);
-      if (error) cloudNotice(error.message, true); else scheduleProjectReload();
-    } }),
-    h('div', { class: 'body' }, h('div', { class: 'title' }, t.title), h('div', { class: 'desc' }, `${reminder ? 'Pengingat' : 'Tugas'} · oleh ${personLabel(t.owner_id)}`)),
+  const save = async (checked) => {
+    const now = new Date().toISOString();
+    const { error } = await cloud.from('tasks').update({ status: checked ? 'completed' : 'pending', completed_at: checked ? now : null, updated_at: now }).eq('id', t.id);
+    if (error) cloudNotice(error.message, true); else scheduleProjectReload();
+  };
+  const row = h('div', { class: `task ${done ? 'done' : 'pending'}${reminder ? ' is-reminder' : ' is-todo'} is-other`, 'data-id': t.id },
+    reminder ? reminderIcon(t)
+      : h('input', { type: 'checkbox', checked: done, 'aria-label': 'Tandai selesai', onchange: (e) => checkTodo(row, e.target.checked, () => save(e.target.checked)) }),
+    h('div', { class: 'body' }, h('div', { class: 'title' }, h('span', { class: 'title-text' }, t.title)),
+      h('div', { class: 'desc' }, h('span', { class: `kind-tag ${reminder ? 'reminder' : 'todo'}` }, reminder ? 'Pengingat' : 'To-Do'), ` · oleh ${personLabel(t.owner_id)}`)),
     h('span', { class: `chip ${t.priority || 'medium'}` }, PRIORITY_LABEL[t.priority] || PRIORITY_LABEL.medium),
     when ? h('span', { class: 'when' }, fmtWhen(when)) : null);
+  return row;
 }
 
 // ---------- Popup kalender (libur nasional, hari besar Islam, Hijriah, deadline) ----------
@@ -360,10 +392,12 @@ function renderCalendar() {
     const national = ev.some((e) => e.type === 'national');
     const leave = ev.some((e) => e.type === 'leave');
     const islam = ev.some((e) => e.islam);
+    const observance = ev.some((e) => e.type === 'observance');
     for (const e of ev) monthEvents.push({ d, ...e });
     const dots = [
       national ? h('i', { class: 'dot holiday' }) : leave ? h('i', { class: 'dot leave' }) : null,
       islam ? h('i', { class: 'dot islam' }) : null,
+      observance && !national ? h('i', { class: 'dot observance' }) : null,
       dl.some((x) => !x.done) ? h('i', { class: 'dot deadline' }) : null,
     ].filter(Boolean);
     cells.push(h('button', {
@@ -380,8 +414,8 @@ function renderCalendar() {
   const selEv = CAL.eventsFor(sel);
   const selDl = deadlinesOn(calSelected);
   const detailItems = [
-    ...selEv.map((e) => h('li', { class: `cal-item ${e.type}` }, h('i', { class: `dot ${e.type === 'national' ? 'holiday' : e.type === 'leave' ? 'leave' : 'islam'}` }),
-      h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur nasional' : e.type === 'leave' ? 'Cuti bersama' : 'Hari besar Islam · perkiraan'))),
+    ...selEv.map((e) => h('li', { class: `cal-item ${e.type}` }, h('i', { class: `dot ${e.type === 'national' ? 'holiday' : e.type === 'leave' ? 'leave' : e.type === 'observance' ? 'observance' : 'islam'}` }),
+      h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur nasional' : e.type === 'leave' ? 'Cuti bersama' : e.type === 'observance' ? 'Hari peringatan · tidak libur' : 'Hari besar Islam · perkiraan'))),
     ...selDl.map((x) => h('li', { class: `cal-item deadline${x.done ? ' done' : ''}` }, h('i', { class: 'dot deadline' }),
       h('span', {}, `${x.kind === 'reminder' ? '⏰' : x.kind === 'project' ? '📁' : '📝'} ${x.title}`),
       h('small', {}, new Date(x.time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + (x.done ? ' · selesai' : '')))),
@@ -392,11 +426,11 @@ function renderCalendar() {
       h('small', {}, hijriLabel(sel))),
     detailItems.length ? h('ul', {}, detailItems) : h('p', { class: 'cal-empty' }, 'Tidak ada libur atau deadline di tanggal ini.'));
 
-  const holidaysThisMonth = monthEvents.filter((e) => e.type === 'national' || e.type === 'leave' || e.islam);
+  const holidaysThisMonth = monthEvents.filter((e) => e.type === 'national' || e.type === 'leave' || e.islam || e.type === 'observance');
   const monthList = holidaysThisMonth.length ? h('div', { class: 'cal-month-list' },
     h('div', { class: 'cal-section-title' }, `Tanggal penting ${MONTHS_ID[m]}`),
     h('ul', {}, holidaysThisMonth.map((e) => h('li', { class: `cal-item ${e.type}` },
-      h('b', {}, String(e.d)), h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur' : e.type === 'leave' ? 'Cuti bersama' : 'Perkiraan'))))) : null;
+      h('b', {}, String(e.d)), h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur' : e.type === 'leave' ? 'Cuti bersama' : e.type === 'observance' ? 'Peringatan' : 'Perkiraan'))))) : null;
 
   const pop = h('div', { id: 'cal-pop', role: 'dialog', 'aria-label': 'Kalender' },
     h('div', { class: 'cal-head' },
@@ -407,7 +441,7 @@ function renderCalendar() {
     h('div', { class: 'cal-grid' }, cells),
     h('div', { class: 'cal-legend' },
       h('span', {}, h('i', { class: 'dot holiday' }), 'Libur nasional'), h('span', {}, h('i', { class: 'dot leave' }), 'Cuti bersama'),
-      h('span', {}, h('i', { class: 'dot islam' }), 'Hari besar Islam'), h('span', {}, h('i', { class: 'dot deadline' }), 'Deadline / pengingat'),
+      h('span', {}, h('i', { class: 'dot islam' }), 'Hari besar Islam'), h('span', {}, h('i', { class: 'dot observance' }), 'Hari peringatan'), h('span', {}, h('i', { class: 'dot deadline' }), 'Deadline / pengingat'),
       calKey(calMonth) !== calKey(new Date(new Date().getFullYear(), new Date().getMonth(), 1)) ? h('button', { type: 'button', class: 'cal-today', onclick: () => { const n = new Date(); calMonth = new Date(n.getFullYear(), n.getMonth(), 1); calSelected = calKey(n); renderCalendar(); } }, 'Hari ini') : null),
     detail,
     monthList,
@@ -465,32 +499,47 @@ function renderTasksView() {
       hijriLabel(now) ? h('span', { class: 'date-hijri' }, ` · ${hijriLabel(now)}`) : null,
       h('span', { class: 'date-cal-ic', 'aria-hidden': 'true' }, ' 📅')),
     h('p', { class: 'lead' }, pending > 0
-      ? `Ada ${pending} tugas yang menunggu hari ini. Ayo selesaikan bersama balBul!`
-      : countable.length ? 'Semua tugas hari ini beres. Keren! ✨' : 'Belum ada tugas hari ini. Tambah sendiri, atau minta balBul di panel kanan.'));
+      ? `Ada ${pending} to-do yang menunggu hari ini. Ayo selesaikan bersama balBul!`
+      : countable.length ? 'Semua to-do hari ini beres. Keren! ✨' : 'Belum ada to-do hari ini. Tambah sendiri, atau minta balBul di panel kanan.'));
 
   const stats = h('div', { class: 'stats' },
-    statItem('📅', countable.length, 'tugas hari ini'),
+    statItem('📝', countable.length, 'to-do hari ini'),
     statItem('✅', done, 'selesai'),
     statItem('⏰', activeReminders, 'pengingat aktif'));
 
   const section = h('div', { class: 'section-head' },
     h('div', {}, h('h2', {}, title), h('p', {}, subtitle)),
     view === 'done' ? null : h('div', { class: 'section-actions' },
-      h('button', { class: 'soft-btn', type: 'button', onclick: () => openForm(null, 'task') }, '+ Tambah tugas'),
-      h('button', { class: 'soft-btn ghost', type: 'button', onclick: () => openForm(null, 'reminder') }, '+ Pengingat')));
+      h('button', { class: 'soft-btn', type: 'button', onclick: () => openForm(null, 'task') }, '📝 + To-Do'),
+      h('button', { class: 'soft-btn ghost', type: 'button', onclick: () => openForm(null, 'reminder') }, '🔔 + Pengingat')));
 
-  const rows = sortTasks(list).map(taskRow);
   const p = view === 'all' && projectsReady ? projectById(activeProject) : null;
-  if (p) for (const t of projectOtherTasks.filter((x) => x.project_id === p.id)) rows.push(otherTaskRow(t));
-  const body = rows.length
-    ? h('div', { class: 'list' }, rows)
-    : h('div', { class: 'empty' }, view === 'done' ? 'Belum ada tugas yang selesai.' : 'Belum ada tugas atau pengingat. Klik "Tambah tugas" atau minta balBul.');
+  const others = p ? projectOtherTasks.filter((x) => x.project_id === p.id) : [];
+  let body;
+  if (view === 'done') {
+    const rows = sortTasks(list).map(taskRow);
+    body = rows.length ? h('div', { class: 'list' }, rows) : h('div', { class: 'empty' }, 'Belum ada tugas yang selesai.');
+  } else if (!list.length && !others.length) {
+    body = h('div', { class: 'empty' }, 'Belum ada to-do atau pengingat. Klik "+ To-Do" atau "+ Pengingat", atau suruh balBul di panel kanan.');
+  } else {
+    // To-Do dan Pengingat dipisah supaya jelas mana yang dicentang dan mana yang cuma bunyi.
+    const todos = sortTasks(list.filter((t) => !isReminder(t)));
+    const rems = sortTasks(list.filter(isReminder));
+    const otherTodos = others.filter((t) => t.kind !== 'reminder');
+    const otherRems = others.filter((t) => t.kind === 'reminder');
+    const groups = [];
+    if (todos.length || otherTodos.length || !rems.length) groups.push(taskGroup('todo',
+      [...todos.filter((t) => t.status !== 'done').map(taskRow), ...otherTodos.filter((t) => t.status !== 'completed').map(otherTaskRow)],
+      [...todos.filter((t) => t.status === 'done').map(taskRow), ...otherTodos.filter((t) => t.status === 'completed').map(otherTaskRow)]));
+    if (rems.length || otherRems.length) groups.push(taskGroup('reminder',
+      [...rems.filter((t) => t.status !== 'done').map(taskRow), ...otherRems.filter((t) => t.status !== 'completed').map(otherTaskRow)],
+      view === 'all' ? [...rems.filter((t) => t.status === 'done').map(taskRow), ...otherRems.filter((t) => t.status === 'completed').map(otherTaskRow)] : []));
+    body = h('div', { class: 'task-groups' }, groups);
+  }
 
   const projectUi = view === 'all' && projectsReady ? [projectBar(), p ? projectHeader(p) : null] : [];
   $('#main').replaceChildren(hero, stats, section, ...projectUi.filter(Boolean), body);
 
-  const allDone = countable.length > 0 && done === countable.length;
-  setSprite($('#side-sprite'), allDone ? 'proud' : 'idle');
 }
 
 // warna balBul: aksen tampilan + ikon avatar mengikuti warna pilihan
@@ -547,8 +596,6 @@ function setSprite(img, name) {
 }
 function refreshSprites() {
   document.querySelectorAll('.brand-img').forEach((i) => setSprite(i, 'idle'));
-  const side = $('#side-sprite');
-  if (side) setSprite(side, spriteNow.get(side) || 'idle');
 }
 
 function settingRow(name, hint, control) {
@@ -693,6 +740,7 @@ function renderSettingsView() {
             class: (s.theme || 'light') === value ? 'on' : '',
             onclick: () => { if ((s.theme || 'light') !== value) { sfx('toggle-on', { force: true }); applyAppearance(value); api.setSettings({ theme: value }); } } }, label)))),
     settingRow('Tampilkan karakter', 'Karakter balBul melayang di desktop.', check('showCharacter')),
+    settingRow('balBul pindah ke Dashboard', 'Saat Dashboard dibuka, balBul terbang ke bawah chat Tanya balBul dan bereaksi waktu kamu ngobrol. Balik lagi ke desktop saat Dashboard ditutup.', check('dockInDashboard')),
     settingRow('Mata & badan ikut kursor', 'balBul diam di tempat, tapi matanya melirik dan badannya condong ke arah kursor.', check('trackCursor')),
     settingRow('Warna balBul', 'Pilih warna bebas. Karakter, gelembung, tampilan ini, dan ikon chat ikut berubah.', colorCtl),
     settingRow('Ukuran karakter', null, [size, sizeVal]),
@@ -886,19 +934,20 @@ function renderFriendsView() {
     }catch(err){cloudNotice(err.message||'Gagal mengirim permintaan.',true);}
   }},h('input',{id:'friend-id-input',placeholder:'BUL-XXXXXX',maxlength:'20',autocomplete:'off'}),
     h('button',{class:'cloud-btn',type:'submit'},'Kirim Permintaan'));
-  const sharePrompt = pendingShareLink ? h('section',{class:'cloud-card'},
-    h('h2',{},'Pilih teman untuk menerima link'),
-    h('p',{class:'cloud-muted'},'Link akan dikirim sebagai pesan BalBul. Siapa pun yang punya link ini bisa mengunduh file selama 10 menit.'),
-    h('button',{class:'cloud-btn ghost',type:'button',onclick:()=>{pendingShareLink='';renderFriendsView();}},'Batal')) : null;
-  $('#main').replaceChildren(
-    h('div',{class:'head'},h('div',{},h('h1',{},'Teman'),h('div',{class:'date'},'Bangun circle produktifmu.'))),
-    h('div',{id:'cloud-notice',class:'cloud-notice'}),
-    h('section',{class:'cloud-card'},h('h2',{},'Friend ID kamu'),codeBox),
-    sharePrompt,
-    h('section',{class:'cloud-card'},h('h2',{},'Tambah teman baru'),h('p',{class:'cloud-muted'},'Masukkan Friend ID temanmu.'),form),
-    h('div',{class:'cloud-columns'},
-      h('section',{class:'cloud-card'},h('h2',{},'Permintaan masuk'),h('div',{class:'cloud-list'},incoming)),
-      h('section',{class:'cloud-card'},h('h2',{},'Teman kamu'),h('div',{class:'cloud-list'},friends))));
+  const friendsCard=h('section',{id:'friends-list-card',class:'cloud-card'+(pendingShareLink?' share-target':'')},
+    h('h2',{},pendingShareLink?'📤 Pilih teman penerima file':'Teman kamu'),
+    pendingShareLink?h('p',{class:'cloud-muted'},`${pendingShareLink.name||'File'} · Klik "Kirim link" di teman tujuan. Link berlaku 10 menit dan sudah disalin juga.`):null,
+    h('div',{class:'cloud-list'},friends),
+    pendingShareLink?h('button',{class:'cloud-btn ghost small',type:'button',onclick:()=>{pendingShareLink='';renderFriendsView();}},'Batal kirim'):null);
+  const requestsCard=h('section',{class:'cloud-card'},h('h2',{},'Permintaan masuk'),h('div',{class:'cloud-list'},incoming));
+  const idCard=h('section',{class:'cloud-card'},h('h2',{},'Friend ID kamu'),codeBox);
+  const addCard=h('section',{class:'cloud-card'},h('h2',{},'Tambah teman baru'),h('p',{class:'cloud-muted'},'Masukkan Friend ID temanmu.'),form);
+  // Daftar teman di paling atas saat mengirim file, supaya user tidak perlu scroll mencari.
+  const parts=pendingShareLink
+    ? [h('div',{id:'cloud-notice',class:'cloud-notice'}),friendsCard,h('div',{class:'cloud-columns'},idCard,requestsCard),addCard]
+    : [h('div',{id:'cloud-notice',class:'cloud-notice'}),h('div',{class:'cloud-columns'},friendsCard,requestsCard),idCard,addCard];
+  $('#main').replaceChildren(...parts);
+  if(pendingShareLink)requestAnimationFrame(()=>{$('#main').scrollTop=0;$('#friends-list-card .cloud-btn')?.focus({preventScroll:true});});
 }
 function renderReceiveView(){
   const qr=receiveShare?h('img',{class:'receive-qr',src:receiveShare.qr,alt:'QR untuk mengirim file dari HP ke komputer'}):null;
@@ -1064,10 +1113,32 @@ async function sendAISide(event){
   if(!message||aiBusy)return;
   if(!cloud||!cloudUser){aiError='Masuk ke akun balBul dulu untuk ngobrol.';renderAISide();return;}
   input.value='';autoSizeAIInput();sfx('send');
-  try{await askBalbulCloud(message);sfx(aiLastCreated?'reward':'receive');}
-  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderAISide();sfx('error');}
+  dockMood('thinking');
+  try{await askBalbulCloud(message);sfx(aiLastCreated?'reward':'receive');dockMood(aiLastCreated?'happy':'answer');}
+  catch(error){aiError=error?.message||'Balasan gagal dimuat. Periksa koneksi lalu coba lagi.';renderAISide();sfx('error');dockMood('error');}
   finally{input.focus();}
 }
+// ---------- Robot di panel chat: posisi kotak + ekspresi ----------
+// Robot desktop "naik" ke kotak #dock-slot saat Dashboard terbuka (diatur main.js).
+let lastMood='';
+function dockMood(mood){if(mood===lastMood&&mood!=='happy'&&mood!=='answer')return;lastMood=mood;api.dockMood?.(mood);}
+function reportDockSlot(){
+  const el=$('#dock-slot');if(!el||!api.dockSlot)return;
+  const r=el.getBoundingClientRect();
+  const side=$('#ai-side');
+  const visible=document.body.classList.contains('authenticated')&&!!side&&getComputedStyle(side).display!=='none'&&r.width>40&&r.height>40;
+  api.dockSlot({x:r.left,y:r.top,width:r.width,height:r.height,visible});
+}
+let dockSlotRaf=0;
+function scheduleDockSlot(){cancelAnimationFrame(dockSlotRaf);dockSlotRaf=requestAnimationFrame(reportDockSlot);}
+window.addEventListener('resize',scheduleDockSlot);
+if(window.ResizeObserver){const ro=new ResizeObserver(scheduleDockSlot);const slot=$('#dock-slot');if(slot)ro.observe(slot);const side=$('#ai-side');if(side)ro.observe(side);}
+new MutationObserver(scheduleDockSlot).observe(document.body,{attributes:true,attributeFilter:['class']});
+setTimeout(reportDockSlot,300);
+function typingMood(){const input=$('#ai-side-input');if(aiBusy)return;const typing=!!input&&document.activeElement===input&&!!input.value.trim();if(typing)dockMood('typing');else if(lastMood==='typing')dockMood('idle');}
+$('#ai-side-input')?.addEventListener('input',typingMood);
+$('#ai-side-input')?.addEventListener('blur',()=>{if(!aiBusy&&lastMood==='typing')dockMood('idle');});
+$('#ai-side-input')?.addEventListener('focus',typingMood);
 $('#ai-side-form')?.addEventListener('submit',sendAISide);
 $('#ai-side-input')?.addEventListener('input',autoSizeAIInput);
 $('#ai-side-input')?.addEventListener('keydown',(e)=>{
@@ -1438,7 +1509,7 @@ api.on('share:pick-friend', (value) => {
   const card=ShareCard.normalize(value);
   if(!card||card.expiresAt<=Date.now())return;
   pendingShareLink=card; view='friends';
-  renderFriendsView();
+  render();
   if(!cloudUser) cloudNotice('Link disalin. Masuk ke akun balBul untuk mengirimkannya ke teman.',true);
   else loadFriendData().catch(error=>cloudNotice(error.message||'Gagal memuat teman. Link sudah disalin.',true));
 });

@@ -68,7 +68,7 @@
       </button>
     </form>
     <p class="ai-side-hint">Enter untuk kirim · Shift+Enter baris baru</p>
-    <img id="side-sprite" src="../../assets/sprites/idle.png" alt="" class="side-sprite">
+    <div id="dock-slot" class="dock-slot" aria-hidden="true"></div>
   </aside>
 
   <dialog id="dlg">
@@ -76,8 +76,8 @@
       <h2 id="form-title">Tambah Tugas</h2>
 
       <div class="seg" id="seg">
-        <button type="button" data-kind="task" class="on">Tugas (ada deadline)</button>
-        <button type="button" data-kind="reminder">Pengingat biasa</button>
+        <button type="button" data-kind="task" class="on">📝 To-Do (dicentang)</button>
+        <button type="button" data-kind="reminder">🔔 Pengingat (bunyi)</button>
       </div>
       <p id="kind-hint" class="hint"></p>
 

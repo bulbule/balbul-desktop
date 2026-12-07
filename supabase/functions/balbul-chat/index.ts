@@ -1,4 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import "./calendar-data.js"; // salinan src/calendar-data.js (libur, hari besar Islam, Hijriah, hari peringatan)
+
+type CalEvent = { date: string; type: string; name: string; islam: boolean; approx: boolean; official: boolean };
+const CAL = (globalThis as unknown as { balbulCalendar: { upcoming: (from: Date, days: number) => CalEvent[]; hijriFor: (d: Date) => { day: number; monthName: string; year: number } | null } }).balbulCalendar;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +14,7 @@ const corsHeaders = {
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
-const MAX_ITEMS = 10;
+const MAX_ITEMS = 80; // cukup untuk "semua hari besar setahun" (reminder H-1 + to-do konten)
 const REPEATS = ["none", "daily", "weekdays", "weekly"] as const;
 const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 
@@ -94,14 +98,46 @@ const REPEAT_LABEL: Record<Repeat, string> = {
   weekly: "setiap minggu",
 };
 
+// ---------- kalender untuk AI ----------
+const DAY_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const TYPE_LABEL: Record<string, string> = {
+  national: "LIBUR nasional",
+  leave: "cuti bersama",
+  islamic: "hari besar Islam, tidak libur, perkiraan",
+  observance: "hari peringatan, tidak libur",
+};
+function calendarText(local: Date): string {
+  try {
+    // Server memakai UTC; `local` berisi jam lokal pengguna di field UTC.
+    const today = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 12));
+    const events = CAL.upcoming(today, 400);
+    const seen = new Set<string>();
+    const lines: string[] = [];
+    for (const e of events) {
+      if (e.type === "leave" && /Idul Fitri|Idul Adha/.test(e.name) && seen.has(e.name)) continue;
+      seen.add(e.name);
+      const [y, m, d] = e.date.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12));
+      const hj = CAL.hijriFor(dt);
+      const hijri = hj ? `, ${hj.day} ${hj.monthName} ${hj.year} H` : "";
+      lines.push(`${e.date} (${DAY_NAMES[dt.getUTCDay()]}${hijri}): ${e.name} [${TYPE_LABEL[e.type] || e.type}${e.official ? "" : ", tanggal libur resmi tahun ini belum terbit"}]`);
+    }
+    return lines.join("\n");
+  } catch (error) {
+    console.error("calendar_failed", error instanceof Error ? error.message : "unknown");
+    return "(kalender tidak tersedia)";
+  }
+}
+
 // ---------- prompt & tool ----------
-function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[]): string {
+function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[], calendar: string): string {
   return [
     "Kamu adalah BalBul, robot pixel art kecil yang tinggal di desktop pengguna dan jadi teman yang ramah.",
     "Bicara santai dan personal dalam Bahasa Indonesia (pakai 'aku' dan 'kamu'), singkat, jelas, dan praktis, kecuali pengguna meminta bahasa lain.",
     "Jangan pakai format markdown (tanpa **, __, #, atau tabel). Tulis teks biasa; emoji boleh secukupnya. Untuk daftar pakai baris baru dengan tanda '-'.",
-    "Kamu membantu pertanyaan ringan: rekomendasi makan, konversi mata uang, info tanggal hari besar, dan pertanyaan umum.",
-    "Untuk kurs, tanggal hari besar, jadwal sholat, dan info lain yang bisa berubah, sebutkan bahwa itu perkiraan.",
+    "Tugas utamamu: jadi asisten reminder & to-do. Orang malas menyetel alarm atau bikin to-do sendiri, jadi mereka cukup chat dan KAMU yang menyetelnya. Kalau permintaan sudah cukup jelas, langsung buat tanpa minta konfirmasi; tanya hanya kalau info penting benar-benar kurang.",
+    "Kamu juga membantu pertanyaan ringan: rekomendasi makan, konversi mata uang, info tanggal hari besar, dan pertanyaan umum.",
+    "Untuk kurs, jadwal sholat, dan info lain yang bisa berubah, sebutkan bahwa itu perkiraan.",
     `Waktu lokal pengguna sekarang: ${nowLabel} (${tzLabel}).`,
     "Kamu BISA membuat To-Do (tugas) dan Reminder (pengingat) dengan memanggil tool create_items. Satu panggilan boleh berisi beberapa item.",
     "- To-Do = kind 'task'. Isi due_local (format YYYY-MM-DDTHH:mm, jam lokal) kalau ada deadline. Kalau deadline cuma tanggal tanpa jam, pakai 23:59. Tanpa deadline, kosongkan.",
@@ -114,6 +150,22 @@ function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[])
     "- Kalau pengguna mau menambah ke proyek yang sudah ada, pakai nama persis dari daftar proyek di bawah. Kalau tidak menyebut proyek, jangan isi field project.",
     "- Boleh membuat proyek kosong (items kosong) kalau pengguna hanya minta dibuatkan foldernya.",
     `Proyek pengguna saat ini: ${projectNames.length ? projectNames.join(", ") : "(belum ada)"}.`,
+    "",
+    "KALENDER INDONESIA (sumber utama kamu untuk tanggal hari besar; jangan mengarang tanggal lain). Libur nasional & cuti bersama sesuai SKB 3 Menteri. Hari besar Islam non-libur dihitung dari kalender Hijriah Indonesia (perkiraan, bisa geser 1 hari menunggu sidang isbat). Hari peringatan tidak libur tapi penting untuk konten & pekerjaan:",
+    calendar,
+    "",
+    "HARI BESAR -> REMINDER / TO-DO:",
+    "- Kalau pengguna minta diingatkan hari besar (nasional, Islam, atau 'semua'), ambil tanggal dari KALENDER di atas sesuai rentang yang diminta. 'Semua yang kamu tahu untuk tahun ini' = semua tanggal dari hari ini sampai 31 Desember tahun ini. Kalau tidak menyebut rentang, pakai 12 bulan ke depan.",
+    "- 'Hari besar nasional' = libur nasional (bukan cuti bersama) ditambah hari peringatan nasional kalau pengguna minta 'lengkap/semua' atau untuk konten. 'Hari besar Islam' = semua yang ditandai hari besar Islam. Hari yang sama dua hari (mis. Idul Fitri hari ke-1 dan ke-2) cukup satu.",
+    "- Taruh semuanya di SATU proyek/folder (field project) dengan nama jelas, mis. 'Konten Hari Besar 2027' atau sesuai permintaan pengguna, emoji 📅 atau yang cocok.",
+    "- Default reminder: H-1 (sehari sebelum hari H) jam 09:00, judul '🔔 Besok <nama hari>', kecuali pengguna minta waktu lain (mis. 'H-3', 'jam 8 pagi').",
+    "- To-Do HANYA kalau pengguna minta (mis. 'bikin to-do feed/posting/konten/ucapan'). Kalau diminta: satu To-Do per hari besar, judul mis. 'Feed ucapan <nama hari>', due_local = H-1 jam 17:00 (kecuali pengguna minta lain), dan description berisi: (1) Ide konten/visual singkat, (2) Teks ucapan siap pakai 2-4 kalimat (sopan, sesuai momen; untuk hari besar Islam boleh salam/doa singkat), (3) 3-5 hashtag. Kalau pengguna menyebut brand/instansi (mis. Malika Travel), pakai namanya di teks ucapan.",
+    "- Pengguna tidak minta to-do -> jangan buat to-do. Pengguna tidak minta reminder -> jangan buat reminder.",
+    "- Satu panggilan create_items maks 80 item. Kalau masih ada sisa, buat yang paling dekat dulu dan bilang sisanya bisa dibuat di chat berikutnya.",
+    "",
+    "KESEHATAN & RUTINITAS (minum air, diet, gym):",
+    "- Minum air: patokan umum orang dewasa sekitar 2 liter/hari (kira-kira 8 gelas @250 ml); kalau pengguna menyebut berat badan, pakai kira-kira 30-35 ml per kg. Kalau diminta di jam kerja/produktif (mis. 09.00-17.00), sebar jadi reminder tiap jam di rentang itu (repeat 'weekdays' kalau menyebut jam kerja/kantor, 'daily' kalau tidak), judul mis. '💧 Minum 1 gelas (250 ml)' dan description mis. 'Gelas ke-3 dari 8 hari ini (target ±2 liter)'. Ikuti takaran/jam dari pengguna kalau disebut.",
+    "- Program diet atau gym/bulking: buat reminder rutin sesuai permintaan (jam makan, minum protein, jadwal latihan per hari, tidur cukup, timbang/foto progres mingguan). Kalau hari/jam latihan belum disebut, tanya sekali. Pakai angka umum saja, bukan saran medis; untuk kondisi kesehatan khusus sarankan konsultasi dokter/ahli gizi.",
     "Kamu TIDAK BISA mengubah atau menghapus tugas/proyek, mengajak teman ke proyek, atau mengirim pesan ke teman. Untuk mengajak teman, arahkan ke menu Reminder > pilih proyek > Ajak teman.",
     "Jangan pernah mengaku sudah membuat sesuatu kecuali hasil tool menyatakan berhasil.",
   ].join("\n");
@@ -179,7 +231,7 @@ async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" 
       tools: TOOLS,
       tool_choice: toolChoice,
     }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(70_000), // daftar hari besar setahun bisa panjang
   });
   if (!response.ok) {
     console.error("groq_error", response.status);
@@ -317,81 +369,108 @@ Deno.serve(async (req: Request) => {
   const offset = clampOffset(requestBody?.tz_offset_minutes);
   const tzName = typeof requestBody?.timezone === "string" ? requestBody.timezone.slice(0, 60) : "Asia/Jakarta";
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName, projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : []) },
+    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName, projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : [], calendarText(localNow(offset))) },
     ...normalizedHistory,
     { role: "user", content: message.trim() },
   ];
 
   try {
     const first = await groq(apiKey, messages, "auto");
-    const call = Array.isArray(first?.tool_calls)
-      ? first.tool_calls.find((c: { function?: { name?: string } }) => c?.function?.name === "create_items")
-      : null;
+    const calls = Array.isArray(first?.tool_calls)
+      ? first.tool_calls.filter((c: { function?: { name?: string } }) => c?.function?.name === "create_items").slice(0, 4)
+      : [];
 
-    if (!call) {
+    if (!calls.length) {
       const reply = typeof first?.content === "string" ? plainText(first.content) : "";
       if (!reply) return json({ error: "Chat service returned an invalid response" }, 502);
       return json({ reply, created: [] });
     }
 
-    let args: { items?: unknown; project?: { name?: unknown; emoji?: unknown; deadline_local?: unknown } } = {};
-    try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
-
-    // Proyek tujuan: pakai yang sudah ada (nama sama) atau buat baru.
-    let project: { id: string; title: string; emoji: string; isNew: boolean; deadline: string } | null = null;
+    const allCreated: CreatedItem[] = [];
+    const toolMessages: ChatMessage[] = [];
+    const projectsOut: { id: string; title: string; emoji: string; created: boolean }[] = [];
     let saveError = false;
-    const projectName = typeof args.project?.name === "string" ? args.project.name.trim().slice(0, 120) : "";
-    if (projectName && projectsReady) {
-      const cleanName = projectName.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").trim() || projectName;
-      const existing = userProjects.find((p) => sameName(p.title, cleanName));
-      if (existing) {
-        project = { id: existing.id, title: existing.title, emoji: existing.emoji, isNew: false, deadline: existing.deadline ? whenLabel(new Date(existing.deadline), offset) : "" };
-      } else {
-        const emoji = typeof args.project?.emoji === "string" && args.project.emoji.trim() ? args.project.emoji.trim().slice(0, 8) : "📁";
-        const deadline = args.project?.deadline_local ? localToUtc(args.project.deadline_local, offset) : null;
-        const { data, error } = await db.from("projects").insert({
-          owner_id: userId, title: cleanName, emoji, deadline: deadline?.toISOString() ?? null,
-        }).select("id,title,emoji").single();
-        if (error || !data) { console.error("project_insert_failed", error?.code, error?.message); saveError = true; }
-        else project = { id: data.id, title: data.title, emoji: data.emoji, isNew: true, deadline: whenLabel(deadline, offset) };
-      }
-    }
-    const { rows, created, problems } = saveError ? { rows: [], created: [], problems: [] } : buildRows(args.items, userId, offset, project?.id ?? null);
+    let budget = MAX_ITEMS;
 
-    if (rows.length && !saveError) {
-      const { error } = await db.from("tasks").insert(rows);
-      if (error) {
-        console.error("task_insert_failed", error.code, error.message);
-        saveError = true;
+    for (const call of calls) {
+      let args: { items?: unknown; project?: { name?: unknown; emoji?: unknown; deadline_local?: unknown } } = {};
+      try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
+
+      // Proyek tujuan: pakai yang sudah ada (nama sama) atau buat baru.
+      let project: { id: string; title: string; emoji: string; isNew: boolean; deadline: string } | null = null;
+      const projectName = typeof args.project?.name === "string" ? args.project.name.trim().slice(0, 120) : "";
+      if (projectName && projectsReady && !saveError) {
+        const cleanName = projectName.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").trim() || projectName;
+        const existing = userProjects.find((p) => sameName(p.title, cleanName));
+        if (existing) {
+          project = { id: existing.id, title: existing.title, emoji: existing.emoji, isNew: false, deadline: existing.deadline ? whenLabel(new Date(existing.deadline), offset) : "" };
+        } else {
+          const emoji = typeof args.project?.emoji === "string" && args.project.emoji.trim() ? args.project.emoji.trim().slice(0, 8) : "📁";
+          const deadline = args.project?.deadline_local ? localToUtc(args.project.deadline_local, offset) : null;
+          const { data, error } = await db.from("projects").insert({
+            owner_id: userId, title: cleanName, emoji, deadline: deadline?.toISOString() ?? null,
+          }).select("id,title,emoji,deadline").single();
+          if (error || !data) { console.error("project_insert_failed", error?.code, error?.message); saveError = true; }
+          else {
+            project = { id: data.id, title: data.title, emoji: data.emoji, isNew: true, deadline: whenLabel(deadline, offset) };
+            userProjects.push(data as ProjectRow);
+          }
+        }
       }
+      const items = Array.isArray(args.items) ? args.items.slice(0, budget) : [];
+      const { rows, created, problems } = saveError ? { rows: [], created: [], problems: [] } : buildRows(items, userId, offset, project?.id ?? null);
+      if (Array.isArray(args.items) && args.items.length > items.length) problems.push(`${args.items.length - items.length} item tidak disimpan karena melebihi batas ${MAX_ITEMS} item sekali chat`);
+      budget -= rows.length;
+
+      if (rows.length && !saveError) {
+        const { error } = await db.from("tasks").insert(rows);
+        if (error) {
+          console.error("task_insert_failed", error.code, error.message);
+          saveError = true;
+        }
+      }
+      if (saveError) break;
+      allCreated.push(...created);
+      if (project) projectsOut.push({ id: project.id, title: project.title, emoji: project.emoji, created: project.isNew });
+      toolMessages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        content: JSON.stringify({
+          ok: created.length > 0 || !!project?.isNew,
+          project: project ? { name: project.title, emoji: project.emoji, new: project.isNew, deadline_local: project.deadline } : null,
+          saved_count: created.length,
+          saved: created.slice(0, 25).map((c) => ({ kind: c.kind, title: c.title, when_local: c.when, repeat: c.repeat })),
+          not_saved: problems,
+        }),
+      });
     }
 
     if (saveError) {
       return json({
-        reply: "Waduh, aku gagal nyimpen ke daftar tugasmu 😥 Coba lagi sebentar ya, atau tambahkan manual dulu lewat tombol Tambah tugas.",
-        created: [],
+        reply: allCreated.length
+          ? `Sebagian sudah tersimpan (${allCreated.length} item), tapi sisanya gagal 😥 Coba lagi sebentar ya.`
+          : "Waduh, aku gagal nyimpen ke daftar tugasmu 😥 Coba lagi sebentar ya, atau tambahkan manual dulu lewat tombol Tambah tugas.",
+        created: allCreated,
       });
     }
 
-    const toolResult = {
-      ok: created.length > 0 || !!project?.isNew,
-      project: project ? { name: project.title, emoji: project.emoji, new: project.isNew, deadline_local: project.deadline } : null,
-      saved: created.map((c) => ({ kind: c.kind, title: c.title, when_local: c.when, repeat: c.repeat })),
-      not_saved: problems,
-    };
     let reply = "";
     try {
       const second = await groq(apiKey, [
         ...messages,
-        { role: "assistant", content: first?.content ?? "", tool_calls: [call] },
-        { role: "tool", tool_call_id: call.id, content: JSON.stringify(toolResult) },
+        { role: "assistant", content: first?.content ?? "", tool_calls: calls },
+        ...toolMessages,
+        { role: "system", content: "Konfirmasi singkat apa yang tersimpan (jumlah reminder & to-do, nama folder). Kalau lebih dari 8 item, jangan tulis semuanya: sebut beberapa yang terdekat saja lalu 'dan lainnya'." },
       ], "none");
       reply = typeof second?.content === "string" ? plainText(second.content) : "";
     } catch {
       reply = "";
     }
-    if (!reply) reply = (project?.isNew ? `Proyek ${project.emoji} ${project.title} sudah dibuat.\n` : "") + fallbackConfirmation(created, problems);
-    return json({ reply, created, project: project ? { id: project.id, title: project.title, emoji: project.emoji, created: project.isNew } : null });
+    if (!reply) {
+      const head = projectsOut.filter((p) => p.created).map((p) => `Proyek ${p.emoji} ${p.title} sudah dibuat.\n`).join("");
+      reply = head + fallbackConfirmation(allCreated.slice(0, 12), []) + (allCreated.length > 12 ? `\n...dan ${allCreated.length - 12} lainnya.` : "");
+    }
+    return json({ reply, created: allCreated, project: projectsOut[0] ?? null, projects: projectsOut });
   } catch (error) {
     console.error("chat_failed", error instanceof Error ? error.message : "unknown");
     return json({ error: "Chat service is temporarily unavailable" }, 502);

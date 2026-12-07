@@ -269,7 +269,7 @@ body:not(.authenticated) #sidebar { display: none; }
 .cloud-person-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
 .cloud-person-info small { font-size:11px; }
 .cloud-empty { padding:22px; color:var(--muted); text-align:center; border:1px dashed var(--line); border-radius:10px; }
-.cloud-notice { min-height:18px; margin:0 0 10px; color:var(--ok); font-size:12px; }
+.cloud-notice { min-height:0; margin:0 0 10px; color:var(--ok); font-size:12px; }
 .cloud-notice.error { color:var(--danger); }
 .desktop-chat-layout { display:grid; grid-template-columns:260px minmax(0,1fr); gap:14px; height:calc(100% - 90px); min-height:400px; }
 .chat-conversation-list, .chat-pane { min-height:0; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
@@ -651,6 +651,7 @@ html.theme-dark .desktop-share-card { background: #f4fbff; }
 .dot.holiday { background: #dc2626; }
 .dot.leave { background: #f59e0b; }
 .dot.islam { background: #16a34a; }
+.dot.observance { background: #8b5cf6; }
 .dot.deadline { background: var(--accent); box-shadow: 0 0 4px color-mix(in srgb, var(--accent) 70%, transparent); }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 10px 2px 2px; font-size: 11px; color: var(--muted); }
 .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -676,3 +677,42 @@ html.theme-dark .desktop-share-card { background: #f4fbff; }
 .notion-ctl { display:flex; flex-direction:column; gap:6px; min-width:240px; align-items:stretch; }
 .notion-ctl input { font:inherit; font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border, #ccc); background:transparent; color:inherit; }
 .notion-ctl .update-status { text-align:right; }
+
+/* ---------- v1.0.24: To-Do vs Pengingat ---------- */
+.task-groups { display: flex; flex-direction: column; gap: 26px; }
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
+.group-head strong { font-size: 16px; font-weight: 800; }
+.group-count { min-width: 22px; padding: 1px 7px; font-size: 12px; font-weight: 800; text-align: center; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; }
+.task-group.reminder .group-count { color: #92400e; background: #fef3c7; }
+.group-head small { color: var(--muted); font-size: 12.5px; }
+.group-empty { padding: 14px 6px; color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line); }
+.done-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+.done-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.done-list .task { opacity: .72; }
+.task .title-text { background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0 2px; }
+.task.done .title { text-decoration: none; }
+.task.done .title-text { background-size: 100% 2px; color: var(--muted); }
+.task.completing .title-text { animation: todo-strike .32s ease-out forwards; }
+.task.completing { animation: todo-sink .3s ease-in .34s forwards; }
+@keyframes todo-strike { to { background-size: 100% 2px; color: var(--muted); } }
+@keyframes todo-sink { to { opacity: 0; transform: translateY(14px); } }
+.task input[type="checkbox"] { width: 24px; height: 24px; cursor: pointer; }
+.task input[type="checkbox"]:hover { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-softer); }
+.kind-ic { width: 24px; height: 24px; flex: none; display: grid; place-items: center; font-size: 13px; border-radius: 8px; background: #fef3c7; box-shadow: inset 0 0 0 1.5px #f6d27a; }
+.kind-ic.repeat { background: #ede9fe; box-shadow: inset 0 0 0 1.5px #c4b5fd; }
+.kind-tag { padding: 1px 7px; font-size: 11px; font-weight: 800; border-radius: 6px; }
+.kind-tag.todo { color: var(--accent-ink); background: var(--accent-softer); }
+.kind-tag.reminder { color: #92400e; background: #fef3c7; }
+.task.is-reminder .when::before { content: "⏰ "; filter: none; opacity: 1; }
+.ack-btn { flex: none; color: #92400e !important; border-color: #f6d27a !important; }
+html.theme-dark .kind-ic { background: #3a2f12; box-shadow: inset 0 0 0 1.5px #7a5a14; }
+html.theme-dark .kind-ic.repeat { background: #2c2546; box-shadow: inset 0 0 0 1.5px #5b4b9a; }
+html.theme-dark .kind-tag.reminder, html.theme-dark .task-group.reminder .group-count { color: #fcd34d; background: #3a2f12; }
+@media (prefers-reduced-motion: reduce) { .task.completing, .task.completing .title-text { animation: none; } }
+/* Kirim file ke teman: daftar teman paling atas & disorot */
+.cloud-card.share-target { border: 2px solid var(--accent); box-shadow: 0 0 0 5px var(--accent-softer), var(--shadow); animation: share-target-in .5s ease-out; }
+@keyframes share-target-in { from { transform: translateY(-6px); opacity: .4; } }
+.cloud-card.share-target .cloud-btn.small { min-width: 92px; }
+
+/* Kotak kosong di bawah chat: robot desktop "naik" ke sini saat Dashboard dibuka */
+.dock-slot { flex: none; width: 128px; height: 128px; margin: 4px auto 0; align-self: center; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-softer), transparent 72%); }

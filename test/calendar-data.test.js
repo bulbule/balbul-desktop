@@ -25,3 +25,20 @@ test('libur nasional, cuti bersama, dan hari besar Islam', () => {
   assert.equal(cal.HOLIDAYS[2026].filter((x) => x[1] === 'national').length, 17);
   assert.equal(cal.HOLIDAYS[2026].filter((x) => x[1] === 'leave').length, 8);
 });
+
+test('hari peringatan non-libur & daftar tanggal penting ke depan', () => {
+  assert.ok(cal.eventsFor(d('2026-12-22')).some((e) => e.type === 'observance' && e.name === 'Hari Ibu'));
+  assert.ok(cal.eventsFor(d('2027-10-22')).some((e) => e.name === 'Hari Santri Nasional'));
+  const next = cal.upcoming(d('2026-12-07'), 30);
+  assert.ok(next.some((e) => e.date === '2026-12-25' && e.type === 'national'));
+  assert.ok(next.some((e) => e.date === '2026-12-22' && e.type === 'observance'));
+  assert.ok(next.every((e, i) => i === 0 || next[i - 1].date <= e.date));
+});
+
+test('salinan kalender untuk AI (edge function) sama persis dengan aslinya', () => {
+  const fs = require('node:fs');
+  const path = require('node:path');
+  const a = fs.readFileSync(path.join(__dirname, '../src/calendar-data.js'), 'utf8');
+  const b = fs.readFileSync(path.join(__dirname, '../supabase/functions/balbul-chat/calendar-data.js'), 'utf8');
+  assert.equal(b, a, 'jalankan: cp src/calendar-data.js supabase/functions/balbul-chat/');
+});

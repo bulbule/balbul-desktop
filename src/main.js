@@ -41,6 +41,7 @@ const DEFAULT_SETTINGS = {
   encourageEveryMin: 60, // 0 = mati
   autoStart: false,
   trackCursor: false, // mata & badan balBul mengikuti kursor
+  dockInDashboard: true, // robot pindah ke panel chat saat Dashboard dibuka
   color: '#35e0ff', // warna balBul & aksen tampilan (biru = asli)
   x: null,
   y: null,
@@ -368,6 +369,7 @@ function sanitizeSettings(p) {
   if ('showCharacter' in p) out.showCharacter = !!p.showCharacter;
   if ('autoStart' in p) out.autoStart = !!p.autoStart;
   if ('trackCursor' in p) out.trackCursor = !!p.trackCursor;
+  if ('dockInDashboard' in p) out.dockInDashboard = !!p.dockInDashboard;
   if ('color' in p && colorLib.normalizeHex(p.color)) out.color = colorLib.normalizeHex(p.color);
   if ('encourageEveryMin' in p) out.encourageEveryMin = num(p.encourageEveryMin, 0, 240);
   if ('quietStart' in p && time(p.quietStart)) out.quietStart = p.quietStart;
@@ -392,7 +394,7 @@ function applySettings(patch) {
       charWin.setBounds(b);
       charWin.webContents.send('character:edge', characterEdge);
       charWin.webContents.send('character:placement', { bubbleBelow });
-    } else if (prev.size !== settings.size) {
+    } else if (prev.size !== settings.size && !docked) {
       const b = charWin.getBounds();
       const h = settings.size + BUBBLE_H;
       const charTop = bubbleBelow ? b.y : b.y + BUBBLE_H;
@@ -407,6 +409,8 @@ function applySettings(patch) {
     app.setLoginItemSettings({ openAtLogin: settings.autoStart });
   }
   broadcast('settings-changed', settings);
+  if (!settings.dockInDashboard || !settings.showCharacter) undock(false);
+  else if (prev.dockInDashboard !== settings.dockInDashboard || prev.size !== settings.size) maybeDock();
   updateCursorPolling();
   refreshState(true);
   if (tray) tray.setContextMenu(buildMenu());
@@ -712,9 +716,12 @@ function showDashboard({ silent = false } = {}) {
       dashWin.hide();
     }
   });
-  dashWin.on('show', () => refreshState(true));
-  dashWin.on('hide', () => refreshState(true));
-  dashWin.on('closed', () => { dashWin = null; });
+  dashWin.on('show', () => { refreshState(true); maybeDock(); });
+  dashWin.on('hide', () => { refreshState(true); undock(); });
+  dashWin.on('minimize', () => undock());
+  dashWin.on('restore', () => maybeDock());
+  for (const ev of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen']) dashWin.on(ev, () => followDock());
+  dashWin.on('closed', () => { undock(false); dashWin = null; dockSlot = null; });
 }
 
 function toggleDashboard() {
@@ -974,7 +981,7 @@ function finishDrag() {
 }
 
 ipcMain.on('char:drag-start', () => {
-  if (!charWin || charWin.isDestroyed()) return;
+  if (!charWin || charWin.isDestroyed() || docked) return;
   if (dragStart) finishDrag();
   stopDragWatch();
   const size = settings.size;
@@ -1002,6 +1009,116 @@ ipcMain.on('char:drag-end', () => {
   if (!dragStart) return;
   moveDraggedCharacter();
   finishDrag();
+});
+// ---- robot "naik" ke panel chat Dashboard ----
+// Saat Dashboard terbuka, jendela robot dikecilkan sebesar robot lalu terbang ke kotak kosong
+// di bawah chat Tanya balBul (posisinya dilaporkan Dashboard). Selama menempel, jendela robot
+// jadi "anak" Dashboard: ikut di atas Dashboard saja, tidak menutupi aplikasi lain.
+// Dashboard ditutup/minimize -> robot terbang balik ke posisi semula di desktop.
+let dockSlot = null; // { x, y, width, height, visible } dalam koordinat isi jendela Dashboard
+let docked = null; // { left, top } = posisi robot di desktop sebelum naik
+let dockAnim = null;
+let charBusy = false; // robot sedang menampilkan QR/chat sendiri: jangan dipindah
+const easeOut = (t) => 1 - Math.pow(1 - t, 3);
+
+function dockTarget() {
+  if (!dashWin || dashWin.isDestroyed() || !dockSlot || !dockSlot.visible) return null;
+  const c = dashWin.getContentBounds();
+  const side = Math.round(Math.max(60, Math.min(dockSlot.width, dockSlot.height)));
+  return {
+    x: Math.round(c.x + dockSlot.x + (dockSlot.width - side) / 2),
+    y: Math.round(c.y + dockSlot.y + dockSlot.height - side),
+    width: side,
+    height: side,
+  };
+}
+
+function animateChar(to, ms, done) {
+  if (dockAnim) clearInterval(dockAnim);
+  dockAnim = null;
+  if (!charWin || charWin.isDestroyed()) return;
+  const from = charWin.getBounds();
+  const t0 = Date.now();
+  const step = () => {
+    if (!charWin || charWin.isDestroyed()) { clearInterval(dockAnim); dockAnim = null; return; }
+    const k = Math.min(1, (Date.now() - t0) / ms);
+    const e = easeOut(k);
+    const lerp = (a, b) => Math.round(a + (b - a) * e);
+    charWin.setBounds({ x: lerp(from.x, to.x), y: lerp(from.y, to.y), width: lerp(from.width, to.width), height: lerp(from.height, to.height) }, false);
+    if (k >= 1) { clearInterval(dockAnim); dockAnim = null; if (done) done(); }
+  };
+  dockAnim = setInterval(step, 16);
+  step();
+}
+
+function canDock() {
+  return settings.dockInDashboard && settings.showCharacter && !charBusy && !dragStart &&
+    charWin && !charWin.isDestroyed() && dashWin && !dashWin.isDestroyed() &&
+    dashWin.isVisible() && !dashWin.isMinimized() && !!dockTarget();
+}
+
+function maybeDock() {
+  if (docked) { followDock(); return; }
+  if (!canDock()) return;
+  const target = dockTarget();
+  const size = settings.size;
+  const robot = dragMath.robotFromBounds({ bounds: charWin.getBounds(), edge: characterEdge, below: bubbleBelow, size });
+  docked = { left: robot.left, top: robot.top };
+  charWin.webContents.send('character:dock', { docked: true });
+  charWin.setBounds({ x: robot.left, y: robot.top, width: size, height: size }, false);
+  charWin.setAlwaysOnTop(false);
+  try { charWin.setParentWindow(dashWin); } catch (_) { /* platform lama */ }
+  if (!charWin.isVisible()) charWin.showInactive();
+  sendDockMood('fly');
+  animateChar(target, 480, () => sendDockMood('landed'));
+}
+
+function followDock() {
+  if (!docked || dockAnim) return;
+  if (!dashWin || dashWin.isDestroyed() || !dashWin.isVisible() || dashWin.isMinimized()) { undock(); return; }
+  const target = dockTarget();
+  if (!target) { undock(); return; }
+  if (charWin && !charWin.isDestroyed()) charWin.setBounds(target, false);
+}
+
+function undock(animated = true) {
+  if (!docked) return;
+  const back = docked;
+  docked = null;
+  if (!charWin || charWin.isDestroyed()) return;
+  try { charWin.setParentWindow(null); } catch (_) { /* abaikan */ }
+  charWin.setAlwaysOnTop(true, 'screen-saver');
+  const size = settings.size;
+  const land = () => {
+    if (!charWin || charWin.isDestroyed()) return;
+    charWin.webContents.send('character:dock', { docked: false });
+    // pakai alur "selesai diseret": hitung sisi balon lalu besarkan jendela tanpa kedip
+    dragStart = { left: back.left, top: back.top, area: null };
+    finishDrag();
+    if (!settings.showCharacter) charWin.hide();
+  };
+  if (animated && settings.showCharacter) { sendDockMood('fly'); animateChar({ x: back.left, y: back.top, width: size, height: size }, 420, land); }
+  else { if (dockAnim) clearInterval(dockAnim); dockAnim = null; charWin.setBounds({ x: back.left, y: back.top, width: size, height: size }, false); land(); }
+}
+
+function sendDockMood(mood) {
+  if (charWin && !charWin.isDestroyed()) charWin.webContents.send('character:dock-mood', mood);
+}
+
+ipcMain.on('dock:slot', (event, slot) => {
+  if (!dashWin || event.sender !== dashWin.webContents || !slot || typeof slot !== 'object') return;
+  const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  dockSlot = { x: num(slot.x), y: num(slot.y), width: num(slot.width), height: num(slot.height), visible: !!slot.visible && num(slot.width) > 40 };
+  if (dockSlot.visible) maybeDock(); else undock();
+});
+ipcMain.on('dock:mood', (event, mood) => {
+  if (!dashWin || event.sender !== dashWin.webContents || !docked) return;
+  if (['typing', 'idle', 'thinking', 'answer', 'happy', 'error'].includes(mood)) sendDockMood(mood);
+});
+ipcMain.on('char:busy', (event, busy) => {
+  if (!charWin || event.sender !== charWin.webContents) return;
+  charBusy = !!busy;
+  if (charBusy) undock(); else setTimeout(maybeDock, 300);
 });
 ipcMain.on('char:click', toggleDashboard);
 ipcMain.on('char:menu', () => {
@@ -1060,7 +1177,7 @@ ipcMain.handle('ai:ask', (_e, message) => {
     const timer = setTimeout(() => {
       aiPending.delete(id);
       resolve({ error: 'BalBul kelamaan mikir. Coba lagi ya.' });
-    }, 45000);
+    }, 120000);
     aiPending.set(id, (result) => { clearTimeout(timer); resolve(result); });
     const send = () => {
       if (dashWin && !dashWin.isDestroyed()) dashWin.webContents.send('ai:request', { id, message: text });

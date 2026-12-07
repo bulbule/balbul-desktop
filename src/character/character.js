@@ -149,6 +149,7 @@ function applySettings(s) {
     curColor = s.color;
   }
   document.body.classList.toggle('tracking', tracking);
+  if (typeof isDocked !== 'undefined' && isDocked) fitDocked();
   if (!tracking) look = { x: 0, y: 0 };
   if (was !== tracking || colorChanged) setState(currentState);
   else applyLook();
@@ -292,6 +293,13 @@ function beep(name = 'notification') { sfx(name, { force: true }); }
 // ---------- event dari main.js ----------
 api.on('character:state', (p) => {
   if (shareMode !== 'idle') { if (p.sound) beep(); return; }
+  if (isDocked) {
+    // Di Dashboard: balon tidak muncul (pengingat tetap lewat notifikasi Windows/Mac).
+    dockBase = p.state === 'working' ? 'idle' : p.state;
+    if (!dockMood) setState(dockBase);
+    if (p.sound) beep();
+    return;
+  }
   setState(p.state);
   if (p.text) showBubble(p.text, p.ttl, p.taskId, p.kind);
   else hideBubble();
@@ -491,7 +499,7 @@ img.addEventListener('pointermove', (e) => {
   const dx = e.screenX - drag.sx;
   const dy = e.screenY - drag.sy;
   if (!drag.moved) {
-    if (Math.hypot(dx, dy) < 4) return;
+    if (isDocked || Math.hypot(dx, dy) < 4) return;
     drag.moved = true;
     document.body.classList.add('dragging'); // balon disembunyikan selama diseret (jendela dikecilkan)
     api.dragStart();
@@ -570,6 +578,7 @@ let aiWaiting = false;
 let askTimer = null;
 
 function handleCharacterClick() {
+  if (isDocked) { sfx('select'); bounceDocked(); return; }
   if (clickTimer) {
     clearTimeout(clickTimer);
     clickTimer = null;
@@ -749,3 +758,69 @@ function handleLocalCommand(message) {
   sfx('reward'); showHappyEyes(1800);
   return true;
 }
+
+
+// ---------- Robot menempel di panel chat Dashboard ----------
+// main.js memindahkan jendela robot ke kotak kosong di bawah chat Tanya balBul. Di sini robot
+// mengisi seluruh jendela kecil itu dan bereaksi saat pengguna ngobrol dengan balBul:
+// ? saat mengetik, mikir saat menunggu, mata ^ ^ saat menjawab, loncat senang saat tugas dibuat.
+let isDocked = false;
+let dockMood = '';
+let dockBase = 'idle';
+let dockMoodTimer = null;
+function fitDocked() {
+  if (!isDocked) return;
+  const side = Math.max(40, Math.min(window.innerWidth, window.innerHeight));
+  size = side;
+  document.documentElement.style.setProperty('--size', `${side}px`);
+}
+window.addEventListener('resize', fitDocked);
+function setAsk(mode) {
+  clearTimeout(askTimer);
+  aiAsk.classList.toggle('hidden', !mode);
+  aiAsk.classList.toggle('typing', mode === 'typing');
+  aiAsk.classList.toggle('busy', mode === 'busy');
+}
+function bounceDocked() {
+  wrap.classList.remove('dock-hop');
+  void wrap.offsetWidth;
+  wrap.classList.add('dock-hop');
+  setTimeout(() => wrap.classList.remove('dock-hop'), 900);
+}
+function endDockMood(ms) {
+  clearTimeout(dockMoodTimer);
+  dockMoodTimer = setTimeout(() => { dockMood = ''; setAsk(''); setState(dockBase); }, ms);
+}
+api.on('character:dock', ({ docked }) => {
+  isDocked = !!docked;
+  document.body.classList.toggle('docked', isDocked);
+  clearTimeout(dockMoodTimer); dockMood = ''; setAsk('');
+  if (isDocked) {
+    if (aiOpen) closeAIChat({ silent: true });
+    clearTimeout(bubbleTimer); bubble.classList.add('hidden'); bubbleInfo = null; incomingChat = null;
+    dockBase = currentState === 'working' ? 'idle' : currentState;
+    fitDocked();
+  } else {
+    document.body.classList.remove('dock-flying');
+    api.getSettings().then(applySettings);
+  }
+});
+api.on('character:dock-mood', (mood) => {
+  if (mood === 'fly') { document.body.classList.add('dock-flying'); sfx('drag-start'); return; }
+  if (mood === 'landed') { document.body.classList.remove('dock-flying'); bounceDocked(); showHappyEyes(1400); return; }
+  if (!isDocked) return;
+  clearTimeout(dockMoodTimer);
+  dockMood = mood;
+  if (mood === 'typing') { setAsk('typing'); setState('idle'); }
+  else if (mood === 'thinking') { setAsk(''); setState('thinking'); }
+  else if (mood === 'answer') { dockMood = ''; setAsk(''); setState(dockBase); showHappyEyes(2600); }
+  else if (mood === 'happy') { setAsk(''); setState('happy'); bounceDocked(); setTimeout(bounceDocked, 950); endDockMood(3200); }
+  else if (mood === 'error') { setAsk(''); setState('error'); endDockMood(2200); }
+  else { dockMood = ''; setAsk(''); setState(dockBase); }
+});
+// Beri tahu main.js kalau robot sedang sibuk (QR Share, chat, drag file) supaya tidak dipindah.
+let lastBusy = null;
+setInterval(() => {
+  const busy = shareMode !== 'idle' || aiOpen || !!drag?.moved || (fileDragOver && !isDocked);
+  if (busy !== lastBusy) { lastBusy = busy; api.charBusy?.(busy); }
+}, 300);
