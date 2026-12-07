@@ -592,9 +592,9 @@ async function aiSend(text){
     const rem=created.filter(c=>c.kind==='reminder').length,todo=created.length-rem;
     const label=[rem?rem+' pengingat':'',todo?todo+' to-do':''].filter(Boolean).join(' & ');
     const proj=data.project&&data.project.id?data.project:null;
-    const tagText=(proj?(proj.created?'📁 Proyek '+proj.title+' dibuat':'📁 '+proj.title)+(label?' · ':''):'')+(label?label+' ditambahkan':'');
+    const chg=Number(data.changed)||0;const tagText=(chg&&!label&&!proj)?chg+' item diperbarui':(proj?(proj.created?'📁 Proyek '+proj.title+' dibuat':'📁 '+proj.title)+(label?' · ':''):'')+(label?label+' ditambahkan':'');
     aiMessages.push({role:'assistant',content:aiPlain(data.reply),...(tagText?{created:tagText,projectId:proj?.id||null}:{})});
-    if(created.length||proj)loadHubTasks().catch(()=>{});
+    if(created.length||proj||Number(data.changed)>0)loadHubTasks().catch(()=>{});
   }catch(err){aiMessages.push({role:'assistant',content:err?.message||'Balasan gagal dimuat.',error:true});}
   finally{aiBusy=false;aiSave();aiRender();}
 }
