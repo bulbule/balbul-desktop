@@ -8,27 +8,24 @@ const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { 
 const $ = (s, root = document) => root.querySelector(s);
 const MAX_BYTES = 5 * 1024 * 1024;
 const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'application/pdf': 'pdf' };
-// ?demo-donatur di URL: isi running text dengan nama contoh, khusus untuk melihat tampilannya.
-const DEMO = new URLSearchParams(location.search).has('demo-donatur');
-const DEMO_NAMES = ['Contoh Donatur 1', 'Contoh Donatur 2', 'Hamba Allah', 'Contoh Donatur 3', 'Contoh Donatur 4'];
 
 const dlg = $('#donateDialog');
 let donors = null;
 
 function tickerItems(names) {
   if (!names.length) return ['✨ Jadilah donatur pertama balBul!', '☕ Tiap traktiran bikin balBul makin pinter', '💙 Terima kasih sudah mampir'];
-  return names.map((n) => `💙 ${n}`);
+  return names.map((n, i) => `${n}${i < names.length - 1 ? ',' : ''}`);
 }
 function renderTicker() {
   const track = $('#donateTicker .dn-track');
   if (!track) return;
-  const names = DEMO ? DEMO_NAMES : (donors || []).map((d) => d.name);
+  const names = (donors || []).map((d) => d.name);
   const items = tickerItems(names);
-  const make = () => items.map((t) => { const s = document.createElement('span'); s.textContent = t; return s; });
+  const make = () => [...items, '💙'].map((t) => { const s = document.createElement('span'); s.textContent = t; return s; });
   // dua salinan berurutan supaya jalannya nyambung tanpa jeda
   track.replaceChildren(...make(), ...make());
   track.style.setProperty('--dn-dur', `${Math.max(14, items.length * 4)}s`);
-  $('#donateTicker .dn-label').textContent = names.length ? (DEMO ? 'Contoh tampilan' : 'Terima kasih') : 'Donatur';
+  $('#donateTicker .dn-label').textContent = names.length ? 'Thanks to:' : 'Donatur';
 }
 async function loadDonors() {
   try {
