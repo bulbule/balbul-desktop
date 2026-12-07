@@ -50,8 +50,14 @@ function receiveDesktopIncoming(message){
   if(sameChat){appendCloudMessage(message);if(dashboardVisible){markDesktopConversationRead(message.conversation_id);if(!shareCard)return;}}
   playIncomingSound();
   if(!(sameChat&&dashboardVisible))updateChatUnread(message.conversation_id,true);
-  const peer=conversations.find(c=>c.id===message.conversation_id)?.other?.[0];
-  api.notifyChat({conversationId:message.conversation_id,title:shareCard?.sender||peer?.display_name||'Pesan baru',body:message.body});
+  const notify=()=>{
+    const conv=conversations.find(c=>c.id===message.conversation_id);
+    const title=conv?.kind==='group'?`${conv.title||'Grup proyek'} · ${senderName(conv,message.sender_id)}`:(shareCard?.sender||conv?.other?.[0]?.display_name||'Pesan baru');
+    api.notifyChat({conversationId:message.conversation_id,title,body:message.body});
+  };
+  // Percakapan baru (mis. baru diajak ke grup proyek): muat daftar dulu supaya nama grup & pengirim benar.
+  if(!conversations.some(c=>c.id===message.conversation_id)){loadCloudConversations().catch(()=>{}).finally(()=>{notify();scheduleProjectReload();});return;}
+  notify();
 }
 
 // ---------- helper kecil untuk bikin elemen (aman dari HTML injection) ----------
@@ -245,7 +251,8 @@ function statItem(icon, value, label) {
 
 // ---------- Folder Proyek (sinkron akun) ----------
 let projects = [], projectMembersList = [], projectOtherTasks = [], projectPeople = {};
-let activeProject = 'all', projectsReady = false, projectFormOpen = false;
+let activeProject = 'all', projectsReady = false, projectFormOpen = false, editingProjectId = null;
+let allProjects = [], showArchivedProjects = false, friendsLoadedOnce = false;
 const projectById = (id) => projects.find((p) => p.id === id);
 function projectStats(id) {
   const all = [...tasks.filter((t) => t.project_id === id).map((t) => ({ kind: t.kind, done: t.status === 'done' })),
@@ -263,10 +270,12 @@ function projectDeadlineText(iso) {
 }
 async function loadProjects() {
   if (!cloud || !cloudUser) return;
-  const { data, error } = await cloud.from('projects').select('*').eq('archived', false).order('created_at', { ascending: true });
+  const { data, error } = await cloud.from('projects').select('*').order('created_at', { ascending: true });
   if (error) { projectsReady = false; return; }
   projectsReady = true;
-  projects = data || [];
+  allProjects = data || [];
+  projects = allProjects.filter((p) => showArchivedProjects || !p.archived || p.id === activeProject);
+  if (!friendsLoadedOnce) { friendsLoadedOnce = true; loadFriendData().then(() => { if (view === 'all') render(); }).catch(() => {}); }
   const ids = projects.map((p) => p.id);
   if (ids.length) {
     const [o, m] = await Promise.all([
@@ -293,35 +302,93 @@ function projectBar() {
     const st = projectStats(p.id);
     const late = p.deadline && Date.parse(p.deadline) < Date.now() && st.done < st.total;
     const soon = p.deadline && !late && Date.parse(p.deadline) - Date.now() < 3 * 86400000;
-    items.push(chip(p.id, `${p.emoji} ${p.title}`, st.total ? `${st.done}/${st.total}` : '', late ? ' late' : soon ? ' soon' : ''));
+    items.push(chip(p.id, `${p.emoji} ${p.title}`, st.total ? `${st.done}/${st.total}` : '', (p.archived ? ' archived' : '') + (late ? ' late' : soon ? ' soon' : '')));
   }
-  if (projectFormOpen) {
-    const input = h('input', { type: 'text', maxlength: '120', placeholder: 'Nama folder, mis. Program Gym', class: 'project-input' });
-    const date = h('input', { type: 'datetime-local', class: 'project-input', title: 'Deadline proyek (opsional)' });
-    const save = async () => {
-      const title = input.value.trim(); if (!title) { input.focus(); return; }
-      const { data, error } = await cloud.from('projects').insert({ owner_id: cloudUser.id, title, emoji: '📁', deadline: date.value ? new Date(date.value).toISOString() : null }).select().single();
-      if (error) { cloudNotice(`Folder gagal dibuat: ${error.message}`, true); return; }
-      projectFormOpen = false; activeProject = data.id; sfx('success'); await loadProjects(); render();
-    };
-    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { projectFormOpen = false; render(); } });
-    items.push(h('span', { class: 'project-new' }, input, date, h('button', { type: 'button', class: 'soft-btn', onclick: save }, 'Buat'), h('button', { type: 'button', class: 'icon-btn', onclick: () => { projectFormOpen = false; render(); } }, 'Batal')));
-    setTimeout(() => input.focus(), 30);
-  } else items.push(h('button', { type: 'button', class: 'project-chip add', onclick: () => { projectFormOpen = true; render(); } }, '+ Proyek'));
+  const archivedCount = allProjects.filter((p) => p.archived).length;
+  if (archivedCount) items.push(h('button', { type: 'button', class: 'project-chip ghosty', onclick: () => { showArchivedProjects = !showArchivedProjects; loadProjects().then(render).catch(console.error); } },
+    showArchivedProjects ? 'Sembunyikan arsip' : `Arsip (${archivedCount})`));
+  if (projectFormOpen) items.push(projectForm(editingProjectId ? projectById(editingProjectId) : null));
+  else items.push(h('button', { type: 'button', class: 'project-chip add', onclick: () => { editingProjectId = null; projectFormOpen = true; render(); } }, '+ Proyek'));
   return h('div', { class: 'project-bar' }, items);
 }
+// Form buat / edit proyek (sama dengan web app: nama, ikon, deadline)
+const PROJECT_EMOJIS = ['📁', '🎉', '🎬', '🎨', '📢', '🕋', '🏫', '🏡', '💼', '📚', '🚌', '⭐', '💪', '🥗', '💧', '📅'];
+function toLocalValue(iso) { return iso ? toLocalInput(iso) : ''; }
+function projectForm(p) {
+  const input = h('input', { type: 'text', maxlength: '120', placeholder: 'Nama folder, mis. Program Gym', class: 'project-input' });
+  input.value = p?.title || '';
+  const emoji = h('select', { class: 'project-input project-emoji-select', title: 'Ikon' }, PROJECT_EMOJIS.map((e) => h('option', { value: e, selected: (p?.emoji || '📁') === e }, e)));
+  if (p?.emoji && !PROJECT_EMOJIS.includes(p.emoji)) emoji.prepend(h('option', { value: p.emoji, selected: true }, p.emoji));
+  const date = h('input', { type: 'datetime-local', class: 'project-input', title: 'Deadline proyek (opsional)' });
+  date.value = toLocalValue(p?.deadline);
+  const close = () => { projectFormOpen = false; editingProjectId = null; render(); };
+  const save = async (e) => {
+    const title = input.value.trim(); if (!title) { input.focus(); return; }
+    const btn = e?.currentTarget; if (btn) btn.disabled = true;
+    const row = { title, emoji: emoji.value || '📁', deadline: date.value ? new Date(date.value).toISOString() : null, updated_at: new Date().toISOString() };
+    const { data, error } = p
+      ? await cloud.from('projects').update(row).eq('id', p.id).select().single()
+      : await cloud.from('projects').insert({ ...row, owner_id: cloudUser.id }).select().single();
+    if (btn) btn.disabled = false;
+    if (error) { cloudNotice(`Folder gagal disimpan: ${error.message}`, true); return; }
+    projectFormOpen = false; editingProjectId = null; activeProject = data.id; sfx('success'); await loadProjects(); render();
+  };
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') close(); });
+  setTimeout(() => input.focus(), 30);
+  return h('span', { class: 'project-new' }, emoji, input, date,
+    h('button', { type: 'button', class: 'soft-btn', onclick: save }, p ? 'Simpan' : 'Buat'),
+    h('button', { type: 'button', class: 'icon-btn', onclick: close }, 'Batal'));
+}
+async function projectAction(fn, okMsg) {
+  const { error } = await fn();
+  if (error) { cloudNotice(error.message, true); return false; }
+  if (okMsg) cloudNotice(okMsg);
+  await loadProjects(); render();
+  return true;
+}
+function projectGroupChat(projectId) { return conversations.find((c) => c.project_id === projectId) || null; }
 function projectHeader(p) {
   const st = projectStats(p.id);
   const pct = st.total ? Math.round((st.done / st.total) * 100) : 0;
   const members = [p.owner_id, ...projectMembersList.filter((m) => m.project_id === p.id).map((m) => m.user_id)];
+  const mine = p.owner_id === cloudUser?.id;
+  const fill = h('i'); fill.style.width = `${pct}%`; // CSP: jangan pakai atribut style
+  const act = (label, fn, cls = '') => h('button', { type: 'button', class: `project-act${cls ? ' ' + cls : ''}`, onclick: fn }, label);
+  const group = projectGroupChat(p.id);
+  const actions = h('div', { class: 'project-head-actions' },
+    group ? act('Chat grup', () => openCloudConversation(group), 'primary') : null,
+    act('Edit', () => { editingProjectId = p.id; projectFormOpen = true; render(); }),
+    act(p.archived ? 'Aktifkan' : 'Arsipkan', () => projectAction(() => cloud.from('projects').update({ archived: !p.archived, updated_at: new Date().toISOString() }).eq('id', p.id), p.archived ? 'Proyek diaktifkan lagi.' : 'Proyek diarsipkan.')),
+    mine
+      ? act('Hapus', () => { if (!confirm(`Hapus proyek "${p.title}"? To-do & pengingat di dalamnya tidak ikut terhapus, pindah ke Umum.`)) return; sfx('delete'); activeProject = 'all'; projectAction(() => cloud.from('projects').delete().eq('id', p.id), 'Proyek dihapus.'); }, 'danger')
+      : act('Keluar', () => { if (!confirm(`Keluar dari proyek "${p.title}"?`)) return; activeProject = 'all'; projectAction(() => cloud.from('project_members').delete().eq('project_id', p.id).eq('user_id', cloudUser.id), 'Kamu keluar dari proyek.'); }, 'danger'));
+  const chips = members.map((id) => h('span', { class: 'member-chip' }, `${personLabel(id)}${id === p.owner_id ? ' 👑' : ''}`,
+    mine && id !== cloudUser.id ? h('button', { type: 'button', class: 'member-x', title: 'Keluarkan', onclick: () => {
+      if (!confirm(`Keluarkan ${personLabel(id)} dari proyek?`)) return;
+      projectAction(() => cloud.from('project_members').delete().eq('project_id', p.id).eq('user_id', id));
+    } }, '×') : null));
+  let invite = null;
+  if (mine) {
+    const can = friendRows.filter((f) => !members.includes(f.id));
+    if (can.length) {
+      invite = h('select', { class: 'invite-select', onchange: async (e) => {
+        const id = e.target.value; if (!id) return; e.target.disabled = true;
+        const { error } = await cloud.from('project_members').insert({ project_id: p.id, user_id: id, added_by: cloudUser.id });
+        e.target.disabled = false;
+        if (error) { cloudNotice(error.code === '42501' ? 'Hanya bisa mengajak teman yang sudah berteman.' : error.message, true); return; }
+        sfx('success'); cloudNotice('Teman diajak. Chat grup proyek otomatis dibuat di Pesan Teman.');
+        await Promise.all([loadProjects(), loadCloudConversations().catch(() => {})]); render();
+      } }, h('option', { value: '' }, '+ Ajak teman…'), can.map((f) => h('option', { value: f.id }, f.display_name || 'Teman')));
+    } else if (!friendRows.length) invite = h('small', { class: 'muted' }, 'Tambah teman dulu untuk kerja bareng.');
+  }
   return h('section', { class: 'project-head' },
     h('div', { class: 'project-head-top' },
       h('span', { class: 'project-emoji' }, p.emoji),
-      h('div', {}, h('h3', {}, p.title), h('small', {}, projectDeadlineText(p.deadline)))),
-    h('div', { class: 'project-progress' }, h('div', { class: 'project-progress-bar' }, h('i', { style: `width:${pct}%` })),
+      h('div', { class: 'project-head-title' }, h('h3', {}, p.title + (p.archived ? ' (arsip)' : '')), h('small', {}, projectDeadlineText(p.deadline))),
+      actions),
+    h('div', { class: 'project-progress' }, h('div', { class: 'project-progress-bar' }, fill),
       h('small', {}, st.total ? `${st.done} dari ${st.total} selesai · ${pct}%${st.reminders ? ` · ${st.reminders} pengingat` : ''}` : 'Belum ada to-do. Tambah tugas atau minta balBul.')),
-    h('div', { class: 'project-members' }, members.map((id) => h('span', { class: 'member-chip' }, `${personLabel(id)}${id === p.owner_id ? ' 👑' : ''}`)),
-      h('small', { class: 'muted' }, 'Ajak teman, edit, atau arsipkan proyek lewat web app balBul.')));
+    h('div', { class: 'project-members' }, chips, invite));
 }
 function otherTaskRow(t) {
   const done = t.status === 'completed';
@@ -1054,7 +1121,8 @@ async function loadCloudConversations(){
   const seen=new Set();conversations=mapped.filter(conv=>{if(conv.kind!=='direct')return true;const otherId=conv.other[0]?.id;if(!otherId)return true;if(seen.has(otherId))return false;seen.add(otherId);return true;});
   if(activeConversation&&!conversations.some(x=>x.id===activeConversation.id))activeConversation=null;
   if(activeConversation){const fresh=conversations.find(x=>x.id===activeConversation.id);if(fresh)activeConversation=fresh;}
-  const sig=JSON.stringify(conversations.map(c=>[c.id,c.kind,(c.other||[]).map(o=>[o.id,o.display_name,o.color])]));
+  const sig=JSON.stringify(conversations.map(c=>[c.id,c.kind,c.title||'',(c.other||[]).map(o=>[o.id,o.display_name,o.color])]));
+  if(dashboardReady&&view==='all'&&!projectFormOpen&&activeProject!=='all'&&activeProject!=='none'&&!document.querySelector('.invite-select:focus'))render(); // tombol "Chat grup" di kepala proyek
   const changed=sig!==lastChatListSignature;lastChatListSignature=sig;
   if(view==='chat'){if(changed||!document.querySelector('.desktop-chat-layout'))renderChatView();else renderDesktopReadStatuses();}
 }
@@ -1084,12 +1152,17 @@ function restoreChatUi(old){
 function chatListNodes(){
   return conversations.length?conversations.map(conv=>{
     const person=conv.other[0];
-    return h('button',{class:'chat-conversation'+(activeConversation?.id===conv.id?' selected':'')+(unreadChats[conv.id]?' has-unread':''),type:'button',onclick:()=>openCloudConversation(conv)},
-      h('span',{class:'cloud-avatar','data-color':person?.color},(person?.display_name||'B').slice(0,1).toUpperCase()),
-      h('span',{},h('strong',{},person?.display_name||'Percakapan'),h('small',{},'Chat pribadi')),
+    const group=conv.kind==='group';
+    return h('button',{class:'chat-conversation'+(group?' is-group':'')+(activeConversation?.id===conv.id?' selected':'')+(unreadChats[conv.id]?' has-unread':''),type:'button',onclick:()=>openCloudConversation(conv)},
+      group?h('span',{class:'cloud-avatar group-avatar'},groupEmoji(conv)):h('span',{class:'cloud-avatar','data-color':person?.color},(person?.display_name||'B').slice(0,1).toUpperCase()),
+      h('span',{},h('strong',{},conversationName(conv)),h('small',{},group?`Grup proyek · ${conv.other.length+1} anggota`:'Chat pribadi')),
       unreadChats[conv.id]?h('i',{class:'unread-dot','aria-label':'Pesan belum dibaca'}):null);
   }):[h('div',{class:'cloud-empty'},'Belum ada percakapan. Tambahkan teman dulu.')];
 }
+// Nama & ikon percakapan: chat pribadi = nama teman, grup proyek = nama proyek.
+function conversationName(conv){if(!conv)return 'Percakapan';if(conv.kind==='group')return String(conv.title||'Grup proyek').replace(/^\S+\s/,(m)=>/\p{Extended_Pictographic}/u.test(m)?'':m)||'Grup proyek';return conv.other?.[0]?.display_name||'Percakapan';}
+function groupEmoji(conv){const m=String(conv?.title||'').match(/^(\p{Extended_Pictographic}️?)/u);return m?m[1]:'👥';}
+function senderName(conv,id){return conv?.other?.find(p=>p.id===id)?.display_name||'Teman';}
 function refreshChatList(){
   const el=document.querySelector('.chat-conversation-list');
   if(el)el.replaceChildren(...chatListNodes());else renderChatView();
@@ -1099,7 +1172,7 @@ function renderChatView(){
   const list=chatListNodes();
   const pane=h('section',{class:'chat-pane'});
   if(!activeConversation)pane.append(h('div',{class:'cloud-empty chat-placeholder'},'Pilih teman untuk mulai ngobrol.'));
-  else pane.append(h('div',{class:'chat-pane-head'},h('div',{class:'chat-peer'},h('span',{class:'cloud-avatar','data-color':activeConversation.other[0]?.color},(activeConversation.other[0]?.display_name||'B').slice(0,1).toUpperCase()),h('strong',{},activeConversation.other[0]?.display_name||'Chat')),h('button',{class:'chat-leave-btn',type:'button',onclick:leaveDesktopConversation},'Hapus chat')),
+  else pane.append(h('div',{class:'chat-pane-head'},h('div',{class:'chat-peer'},activeConversation.kind==='group'?h('span',{class:'cloud-avatar group-avatar'},groupEmoji(activeConversation)):h('span',{class:'cloud-avatar','data-color':activeConversation.other[0]?.color},(activeConversation.other[0]?.display_name||'B').slice(0,1).toUpperCase()),h('strong',{},conversationName(activeConversation)),activeConversation.kind==='group'?h('small',{class:'chat-peer-sub'},[cloudProfile?.display_name||'Kamu',...activeConversation.other.map(p=>p.display_name||'Teman')].join(', ')):null),activeConversation.kind==='group'?null:h('button',{class:'chat-leave-btn',type:'button',onclick:leaveDesktopConversation},'Hapus chat')),
     h('div',{id:'desktop-messages',class:'desktop-messages'}),
     h('form',{class:'desktop-message-form',onsubmit:sendDesktopMessage},
       h('input',{id:'desktop-message-input',maxlength:'4000',placeholder:'Tulis pesan...',autocomplete:'off'}),
@@ -1274,6 +1347,8 @@ function messageElement(message){
   const el=h('div',{class:'desktop-message'+(message.sender_id===cloudUser.id?' mine':'')});
   el.dataset.messageId=message.id;el.dataset.rawBody=message.body;el.dataset.createdAt=message.created_at;
   const card=ShareCard.parse(message.body);
+  const conv=conversations.find(c=>c.id===message.conversation_id);
+  if(conv?.kind==='group'&&message.sender_id!==cloudUser.id)el.append(h('b',{class:'message-sender'},senderName(conv,message.sender_id)));
   el.append(card?shareCardElement(card):chatBodyElement(message.body),h('time',{},new Date(message.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})));
   if(message.sender_id===cloudUser.id)setMessageSendState(el,'sent');
   return el;

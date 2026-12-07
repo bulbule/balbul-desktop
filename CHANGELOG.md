@@ -11,6 +11,8 @@
 - **Tanya balBul bisa hapus & ubah:** "hapus yang tadi lalu bikin lagi", pindahkan ke folder, ganti jam/catatan. Program berisi 4 item atau lebih (diet, gym, belajar, minum air) otomatis dibuatkan folder; detail menu/gerakan masuk ke catatan, judul tetap singkat.
 - **Fix bikin folder proyek** yang gagal tanpa pesan (aturan keamanan database menolak folder baru dibaca balik). Kalau ada error, pesannya sekarang tampil.
 - Contoh/placeholder di app & web diganti yang umum.
+- **Kelola proyek langsung di Dashboard** (sama dengan web app): Edit (nama, ikon, deadline), Arsipkan/Aktifkan, Hapus (pemilik) atau Keluar (anggota), ajak teman, keluarkan anggota, dan tampilkan proyek yang diarsipkan.
+- **Chat grup proyek:** begitu teman diajak ke proyek, otomatis ada grup chat dengan nama proyek di Pesan Teman (desktop & web). Teman yang diajak dapat notifikasi (balon robot desktop + notifikasi HP) lewat pesan sambutan di grup. Nama pengirim tampil di tiap pesan grup.
 - **Rutinitas kesehatan lewat chat:** minum air (takaran gelas/liter, tiap jam di jam produktif), program diet, dan jadwal gym.
 - **Installer baru:** Bahasa Indonesia, halaman sapaan balBul, header bergambar balBul di langit malam, ikon installer balBul, halaman selesai dengan centang "Buka balBul sekarang", dan halaman hapus aplikasi yang senada.
 - Kalender popup: titik ungu untuk hari peringatan, ditambah awal Rajab, 10 malam terakhir Ramadhan, awal Dzulhijjah, dan Tarwiyah (perkiraan).

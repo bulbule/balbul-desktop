@@ -272,3 +272,6 @@
   #aiPanel .ai-chips button{flex:none;white-space:nowrap;padding:7px 12px;font-size:12.5px;color:#cdeff5;background:rgba(255,255,255,.06);border:1px solid rgba(53,224,255,.3)}
   #aiPanel .ai-form{flex:none;margin:0 10px calc(10px + env(safe-area-inset-bottom));padding:5px 5px 5px 16px}
 }
+/* chat grup proyek */
+.bubble .bubble-sender{display:block;margin-bottom:2px;font-size:11.5px;color:#0a8ea0}
+.list-row.is-group .avatar{background:#e6f9fc;color:inherit;font-size:17px}

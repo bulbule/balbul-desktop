@@ -731,3 +731,24 @@ html.theme-dark .task-group.reminder .group-ic { color: #fcd34d; }
 .kind-filter button:hover { color: var(--accent-ink); }
 .kind-filter button.on { color: var(--accent-ink); background: var(--panel); box-shadow: 0 1px 4px rgba(18,52,59,.1); }
 .cal-ic { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* v1.0.24: kelola proyek di Dashboard (sama dengan web) + chat grup proyek */
+.project-head-top { flex-wrap: wrap; }
+.project-head-title { flex: 1; min-width: 160px; }
+.project-head-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.project-act { padding: 6px 11px; font: inherit; font-size: 12.5px; font-weight: 700; color: #e2eef2; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 9px; cursor: pointer; }
+.project-act:hover { background: rgba(255,255,255,.16); }
+.project-act.primary { color: #053a43; background: var(--accent); border-color: var(--accent); }
+.project-act.danger { color: #fecaca; border-color: rgba(248,113,113,.45); }
+.project-act.danger:hover { background: rgba(248,113,113,.18); }
+.member-chip { display: inline-flex; align-items: center; gap: 4px; }
+.member-x { width: 18px; height: 18px; padding: 0; font-size: 13px; line-height: 1; color: #9fc4cf; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
+.member-x:hover { color: #fff; background: rgba(248,113,113,.35); }
+.invite-select { padding: 4px 8px; font: inherit; font-size: 12px; color: #053a43; background: var(--accent); border: 0; border-radius: 999px; cursor: pointer; }
+.project-chip.archived { opacity: .6; border-style: dashed; }
+.project-chip.ghosty { color: var(--muted); background: transparent; border-style: dashed; }
+.project-emoji-select { width: 58px; }
+.cloud-avatar.group-avatar { display: grid; place-items: center; font-size: 17px; background: var(--accent-soft) !important; border-color: var(--accent) !important; }
+.chat-peer { flex-wrap: wrap; }
+.chat-peer-sub { flex-basis: 100%; margin-left: 46px; margin-top: -6px; color: var(--muted); font-size: 12px; }
+.desktop-message .message-sender { display: block; margin-bottom: 2px; font-size: 11.5px; color: var(--accent-ink); }
