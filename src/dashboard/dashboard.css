@@ -748,7 +748,7 @@ html.theme-dark .task-group.reminder .group-ic { color: #fcd34d; }
 .project-chip.archived { opacity: .6; border-style: dashed; }
 .project-chip.ghosty { color: var(--muted); background: transparent; border-style: dashed; }
 .project-emoji-select { width: 58px; }
-.cloud-avatar.group-avatar { display: grid; place-items: center; font-size: 17px; background: var(--accent-soft) !important; border-color: var(--accent) !important; }
+.cloud-avatar.group-avatar { display: grid; place-items: center; font-size: 17px; color: inherit; background: var(--accent-soft) !important; border-color: var(--accent) !important; }
 .chat-peer { flex-wrap: wrap; }
 .chat-peer-sub { flex-basis: 100%; margin-left: 46px; margin-top: -6px; color: var(--muted); font-size: 12px; }
 .desktop-message .message-sender { display: block; margin-bottom: 2px; font-size: 11.5px; color: var(--accent-ink); }
