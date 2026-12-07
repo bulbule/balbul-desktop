@@ -9,6 +9,7 @@
 - **balBul tidak terpotong lagi:** ada ruang aman di sekeliling robot, jadi cahaya, bayangan, badan condong ke kursor, dan animasi loncat tidak kepotong tepi jendela (di desktop maupun di Dashboard).
 - **Tanya balBul paham kalender Indonesia.** AI sekarang membaca daftar libur nasional, cuti bersama, hari besar Islam (dengan tanggal Hijriah), dan hari peringatan yang tidak libur (Hari Ibu, Hari Guru, Hari Santri, dll) untuk 13 bulan ke depan. Bisa disuruh bikin reminder H-1 semua hari besar sekaligus dalam satu folder, plus to-do feed ucapan (ide konten + teks ucapan) kalau diminta. Satu chat bisa membuat sampai 80 item.
 - **Rutinitas kesehatan lewat chat:** minum air (takaran gelas/liter, tiap jam di jam produktif), program diet, dan jadwal gym.
+- **Installer baru:** Bahasa Indonesia, halaman sapaan balBul, header bergambar balBul di langit malam, ikon installer balBul, halaman selesai dengan centang "Buka balBul sekarang", dan halaman hapus aplikasi yang senada.
 - Kalender popup: titik ungu untuk hari peringatan, ditambah awal Rajab, 10 malam terakhir Ramadhan, awal Dzulhijjah, dan Tarwiyah (perkiraan).
 
 ## Web v1.6.0 — 7 Desember 2026
