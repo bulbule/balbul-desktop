@@ -483,3 +483,10 @@ body.docked #ai-ask { top: 2%; left: 74%; }
 #ai-ask.typing { animation: ask-bob 1.2s steps(2, end) infinite; }
 #ai-ask.busy { animation: ask-wiggle .5s steps(2, end) infinite; }
 @media (prefers-reduced-motion: reduce) { body.dock-flying #body, body.docked #char-wrap.dock-hop, #ai-ask.typing { animation: none; } }
+
+/* v1.0.24b: ruang aman di sekeliling robot supaya cahaya, bayangan, badan condong, dan
+   animasi (loncat/terbang) tidak terpotong tepi jendela, baik di desktop maupun di Dashboard. */
+#char-wrap { box-sizing: border-box; padding: calc(var(--size) * 0.08); }
+#char-wrap:hover #char { filter: drop-shadow(0 0 6px rgba(53,224,255,.3)); }
+@keyframes dock-hop { 0%, 100% { transform: none; } 25% { transform: translateY(-6%) scaleY(1.03); } 45% { transform: translateY(0) scaleY(.96) scaleX(1.03); } 65% { transform: translateY(-2.5%); } }
+@keyframes dock-fly { 30% { transform: translateY(-4%) rotate(-5deg) scale(1.02); } 70% { transform: translateY(-2%) rotate(3deg); } }

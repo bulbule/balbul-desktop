@@ -173,6 +173,7 @@ function whenLabel(t) {
 
 // Centang to-do: judul dicoret dulu (animasi), baru pindah ke bawah (grup "Sudah selesai").
 const completingIds = new Set();
+let kindFilter = localStorage.getItem('balbul-kind-filter') || 'all'; // all | todo | reminder
 function checkTodo(row, done, apply) {
   sfx(done ? 'check' : 'uncheck');
   if (!done || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) { apply(); return; }
@@ -181,9 +182,22 @@ function checkTodo(row, done, apply) {
   setTimeout(() => { completingIds.delete(row.dataset.id); apply(); }, 650);
 }
 // Pengingat tidak dicentang seperti to-do: pakai ikon lonceng + tombol "Oke" kalau sudah lewat.
-function reminderIcon(t) {
-  const rep = t.repeat && t.repeat !== 'none';
-  return h('span', { class: `kind-ic reminder${rep ? ' repeat' : ''}`, title: rep ? 'Pengingat berulang' : 'Pengingat', 'aria-hidden': 'true' }, rep ? '🔁' : '🔔');
+// Ikon garis (SVG), bukan emoji, supaya tampil sama di Windows & Mac.
+const ICON_PATHS = {
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 2H4.5zM10 20.5a2 2 0 0 0 4 0',
+  todo: 'M5 4.5h14a.5.5 0 0 1 .5.5v14a.5.5 0 0 1-.5.5H5a.5.5 0 0 1-.5-.5V5a.5.5 0 0 1 .5-.5zM8.5 12.2l2.4 2.4 4.8-5',
+  check: 'M12 3.5a8.5 8.5 0 1 1 0 17 8.5 8.5 0 0 1 0-17zM8.2 12.3l2.6 2.6 5-5.2',
+};
+function svgIcon(name, cls = 'svg-ic') {
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24'); svg.setAttribute('class', cls); svg.setAttribute('aria-hidden', 'true');
+  const path = document.createElementNS(ns, 'path'); path.setAttribute('d', ICON_PATHS[name]);
+  svg.append(path);
+  return svg;
+}
+function reminderIcon() {
+  return h('span', { class: 'kind-ic reminder', title: 'Pengingat' }, svgIcon('bell'));
 }
 function taskRow(t) {
   const proj = t.project_id && activeProject === 'all' ? projectById(t.project_id) : null;
@@ -191,7 +205,7 @@ function taskRow(t) {
   const meta = [proj ? `${proj.emoji} ${proj.title}` : null, t.description || null].filter(Boolean).join(' · ');
   const past = rem && t.status === 'pending' && t.reminder_at && Date.parse(t.reminder_at) <= Date.now() && (!t.repeat || t.repeat === 'none');
   const row = h('div', { class: `task ${t.status}${rem ? ' is-reminder' : ' is-todo'}`, 'data-id': t.id },
-    rem ? reminderIcon(t)
+    rem ? reminderIcon()
       : h('input', { type: 'checkbox', checked: t.status === 'done', 'aria-label': t.status === 'done' ? 'Batalkan selesai' : 'Tandai selesai', onchange: (e) => checkTodo(row, e.target.checked, () => api.toggleTask(t.id)) }),
     h('div', { class: 'body' },
       h('div', { class: 'title' }, h('span', { class: 'title-text' }, t.title)),
@@ -211,9 +225,9 @@ function taskRow(t) {
 }
 // Satu grup daftar (To-Do / Pengingat) dengan judul, jumlah, dan bagian "Sudah selesai" di bawah.
 function taskGroup(kind, rows, doneRows, extraHint) {
-  const label = kind === 'reminder' ? '🔔 Pengingat' : '📝 To-Do';
+  const label = kind === 'reminder' ? 'Pengingat' : 'To-Do';
   const hint = extraHint || (kind === 'reminder' ? 'Bunyi di jam yang ditentukan, tidak perlu dicentang.' : 'Centang kalau sudah dikerjakan.');
-  const kids = [h('div', { class: 'group-head' }, h('strong', {}, label), h('span', { class: 'group-count' }, String(rows.length)), h('small', {}, hint))];
+  const kids = [h('div', { class: 'group-head' }, svgIcon(kind === 'reminder' ? 'bell' : 'todo', 'svg-ic group-ic'), h('strong', {}, label), h('span', { class: 'group-count' }, String(rows.length)), h('small', {}, hint))];
   if (rows.length) kids.push(h('div', { class: 'list' }, rows));
   else kids.push(h('div', { class: 'group-empty' }, kind === 'reminder' ? 'Belum ada pengingat aktif.' : 'Tidak ada to-do yang menunggu. 🎉'));
   if (doneRows.length) kids.push(h('div', { class: 'done-divider' }, h('span', {}, `✓ Sudah selesai · ${doneRows.length}`)), h('div', { class: 'list done-list' }, doneRows));
@@ -225,7 +239,7 @@ function greetingWord(now) {
   return hr < 11 ? 'pagi' : hr < 15 ? 'siang' : hr < 18 ? 'sore' : 'malam';
 }
 function statItem(icon, value, label) {
-  return h('div', { class: 'stat' }, h('span', { class: 'stat-ic', 'aria-hidden': 'true' }, icon),
+  return h('div', { class: 'stat' }, h('span', { class: 'stat-ic', 'aria-hidden': 'true' }, ICON_PATHS[icon] ? svgIcon(icon) : icon),
     h('div', {}, h('b', {}, String(value)), h('small', {}, label)));
 }
 
@@ -319,7 +333,7 @@ function otherTaskRow(t) {
     if (error) cloudNotice(error.message, true); else scheduleProjectReload();
   };
   const row = h('div', { class: `task ${done ? 'done' : 'pending'}${reminder ? ' is-reminder' : ' is-todo'} is-other`, 'data-id': t.id },
-    reminder ? reminderIcon(t)
+    reminder ? reminderIcon()
       : h('input', { type: 'checkbox', checked: done, 'aria-label': 'Tandai selesai', onchange: (e) => checkTodo(row, e.target.checked, () => save(e.target.checked)) }),
     h('div', { class: 'body' }, h('div', { class: 'title' }, h('span', { class: 'title-text' }, t.title)),
       h('div', { class: 'desc' }, h('span', { class: `kind-tag ${reminder ? 'reminder' : 'todo'}` }, reminder ? 'Pengingat' : 'To-Do'), ` · oleh ${personLabel(t.owner_id)}`)),
@@ -417,7 +431,7 @@ function renderCalendar() {
     ...selEv.map((e) => h('li', { class: `cal-item ${e.type}` }, h('i', { class: `dot ${e.type === 'national' ? 'holiday' : e.type === 'leave' ? 'leave' : e.type === 'observance' ? 'observance' : 'islam'}` }),
       h('span', {}, e.name), h('small', {}, e.type === 'national' ? 'Libur nasional' : e.type === 'leave' ? 'Cuti bersama' : e.type === 'observance' ? 'Hari peringatan · tidak libur' : 'Hari besar Islam · perkiraan'))),
     ...selDl.map((x) => h('li', { class: `cal-item deadline${x.done ? ' done' : ''}` }, h('i', { class: 'dot deadline' }),
-      h('span', {}, `${x.kind === 'reminder' ? '⏰' : x.kind === 'project' ? '📁' : '📝'} ${x.title}`),
+      h('span', { class: 'cal-item-title' }, x.kind === 'project' ? '📁 ' : svgIcon(x.kind === 'reminder' ? 'bell' : 'todo', 'svg-ic cal-ic'), x.kind === 'project' ? x.title : ` ${x.title}`),
       h('small', {}, new Date(x.time).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + (x.done ? ' · selesai' : '')))),
   ];
   const detail = h('div', { class: 'cal-detail' },
@@ -503,15 +517,20 @@ function renderTasksView() {
       : countable.length ? 'Semua to-do hari ini beres. Keren! ✨' : 'Belum ada to-do hari ini. Tambah sendiri, atau minta balBul di panel kanan.'));
 
   const stats = h('div', { class: 'stats' },
-    statItem('📝', countable.length, 'to-do hari ini'),
-    statItem('✅', done, 'selesai'),
-    statItem('⏰', activeReminders, 'pengingat aktif'));
+    statItem('todo', countable.length, 'to-do hari ini'),
+    statItem('check', done, 'selesai'),
+    statItem('bell', activeReminders, 'pengingat aktif'));
 
+  const filterBar = view === 'done' ? null : h('div', { class: 'kind-filter', role: 'tablist', 'aria-label': 'Tampilkan' },
+    [['all', 'Semua', null], ['todo', 'To-Do', 'todo'], ['reminder', 'Pengingat', 'bell']].map(([key, label, ic]) =>
+      h('button', { type: 'button', role: 'tab', 'aria-selected': String(kindFilter === key), class: kindFilter === key ? 'on' : '',
+        onclick: () => { if (kindFilter === key) return; kindFilter = key; try { localStorage.setItem('balbul-kind-filter', key); } catch (_) {} sfx('select'); render(); } },
+        ic ? svgIcon(ic) : null, label)));
   const section = h('div', { class: 'section-head' },
-    h('div', {}, h('h2', {}, title), h('p', {}, subtitle)),
+    h('div', {}, h('h2', {}, title), h('p', {}, subtitle), filterBar),
     view === 'done' ? null : h('div', { class: 'section-actions' },
-      h('button', { class: 'soft-btn', type: 'button', onclick: () => openForm(null, 'task') }, '📝 + To-Do'),
-      h('button', { class: 'soft-btn ghost', type: 'button', onclick: () => openForm(null, 'reminder') }, '🔔 + Pengingat')));
+      h('button', { class: 'soft-btn', type: 'button', onclick: () => openForm(null, 'task') }, '+ To-Do'),
+      h('button', { class: 'soft-btn ghost', type: 'button', onclick: () => openForm(null, 'reminder') }, '+ Pengingat')));
 
   const p = view === 'all' && projectsReady ? projectById(activeProject) : null;
   const others = p ? projectOtherTasks.filter((x) => x.project_id === p.id) : [];
@@ -523,15 +542,15 @@ function renderTasksView() {
     body = h('div', { class: 'empty' }, 'Belum ada to-do atau pengingat. Klik "+ To-Do" atau "+ Pengingat", atau suruh balBul di panel kanan.');
   } else {
     // To-Do dan Pengingat dipisah supaya jelas mana yang dicentang dan mana yang cuma bunyi.
-    const todos = sortTasks(list.filter((t) => !isReminder(t)));
-    const rems = sortTasks(list.filter(isReminder));
-    const otherTodos = others.filter((t) => t.kind !== 'reminder');
-    const otherRems = others.filter((t) => t.kind === 'reminder');
+    const todos = kindFilter === 'reminder' ? [] : sortTasks(list.filter((t) => !isReminder(t)));
+    const rems = kindFilter === 'todo' ? [] : sortTasks(list.filter(isReminder));
+    const otherTodos = kindFilter === 'reminder' ? [] : others.filter((t) => t.kind !== 'reminder');
+    const otherRems = kindFilter === 'todo' ? [] : others.filter((t) => t.kind === 'reminder');
     const groups = [];
-    if (todos.length || otherTodos.length || !rems.length) groups.push(taskGroup('todo',
+    if (kindFilter !== 'reminder' && (todos.length || otherTodos.length || !rems.length || kindFilter === 'todo')) groups.push(taskGroup('todo',
       [...todos.filter((t) => t.status !== 'done').map(taskRow), ...otherTodos.filter((t) => t.status !== 'completed').map(otherTaskRow)],
       [...todos.filter((t) => t.status === 'done').map(taskRow), ...otherTodos.filter((t) => t.status === 'completed').map(otherTaskRow)]));
-    if (rems.length || otherRems.length) groups.push(taskGroup('reminder',
+    if (kindFilter !== 'todo' && (rems.length || otherRems.length || kindFilter === 'reminder')) groups.push(taskGroup('reminder',
       [...rems.filter((t) => t.status !== 'done').map(taskRow), ...otherRems.filter((t) => t.status !== 'completed').map(otherTaskRow)],
       view === 'all' ? [...rems.filter((t) => t.status === 'done').map(taskRow), ...otherRems.filter((t) => t.status === 'completed').map(otherTaskRow)] : []));
     body = h('div', { class: 'task-groups' }, groups);
@@ -574,7 +593,7 @@ function applyAppearance(mode) {
 }
 darkQuery?.addEventListener?.('change', () => { if (appearance === 'system') applyAppearance('system'); });
 applyAppearance('light');
-api.getSettings?.().then((st) => { if (st) applyAppearance(st.theme); }).catch(() => {});
+api.getSettings?.().then((st) => { if (st) { applyAppearance(st.theme); applyDockSize(st.size); } }).catch(() => {});
 
 function applyTheme(s) {
   if (s) { window.balbulSfx?.setEnabled(s.uiSound !== false); applyAppearance(s.theme); }
@@ -598,6 +617,8 @@ function refreshSprites() {
   document.querySelectorAll('.brand-img').forEach((i) => setSprite(i, 'idle'));
 }
 
+let liveSizeTimer = null;
+function liveSize(n) { clearTimeout(liveSizeTimer); liveSizeTimer = setTimeout(() => api.setSettings({ size: n }), 60); }
 function settingRow(name, hint, control) {
   return h('div', { class: 'setting' },
     h('div', {}, h('div', { class: 'name' }, name), hint ? h('div', { class: 'hint' }, hint) : null),
@@ -702,7 +723,8 @@ function renderSettingsView() {
 
   const size = h('input', {
     type: 'range', min: '100', max: '260', step: '10', value: String(s.size),
-    oninput: (e) => { sizeVal.textContent = `${e.target.value}px`; },
+    // langsung kelihatan: balBul di Dashboard & desktop ikut membesar/mengecil selama slider digeser
+    oninput: (e) => { sizeVal.textContent = `${e.target.value}px`; applyDockSize(e.target.value); liveSize(Number(e.target.value)); },
     onchange: (e) => api.setSettings({ size: Number(e.target.value) }),
   });
   const opacity = h('input', {
@@ -892,9 +914,14 @@ api.on('tasks-changed', (list) => {
   if (view !== 'settings' && view !== 'chat') render();
   if (accountTaskSyncReady && !applyingCloudTasks) scheduleAccountTaskSync(before, list);
 });
+function applyDockSize(px) {
+  const n = Number(px);
+  if (Number.isFinite(n) && n > 0) document.documentElement.style.setProperty('--dock-size', `${Math.round(n)}px`);
+}
 api.on('settings-changed', (s) => {
   settings = s;
   applyTheme(s);
+  applyDockSize(s.size);
   if (view === 'settings') render();
 });
 

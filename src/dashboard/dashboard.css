@@ -698,15 +698,13 @@ html.theme-dark .desktop-share-card { background: #f4fbff; }
 @keyframes todo-sink { to { opacity: 0; transform: translateY(14px); } }
 .task input[type="checkbox"] { width: 24px; height: 24px; cursor: pointer; }
 .task input[type="checkbox"]:hover { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-softer); }
-.kind-ic { width: 24px; height: 24px; flex: none; display: grid; place-items: center; font-size: 13px; border-radius: 8px; background: #fef3c7; box-shadow: inset 0 0 0 1.5px #f6d27a; }
-.kind-ic.repeat { background: #ede9fe; box-shadow: inset 0 0 0 1.5px #c4b5fd; }
+.kind-ic { width: 24px; height: 24px; flex: none; display: grid; place-items: center; color: #b45309; }
+.kind-ic .svg-ic { width: 22px; height: 22px; }
 .kind-tag { padding: 1px 7px; font-size: 11px; font-weight: 800; border-radius: 6px; }
 .kind-tag.todo { color: var(--accent-ink); background: var(--accent-softer); }
 .kind-tag.reminder { color: #92400e; background: #fef3c7; }
-.task.is-reminder .when::before { content: "⏰ "; filter: none; opacity: 1; }
 .ack-btn { flex: none; color: #92400e !important; border-color: #f6d27a !important; }
-html.theme-dark .kind-ic { background: #3a2f12; box-shadow: inset 0 0 0 1.5px #7a5a14; }
-html.theme-dark .kind-ic.repeat { background: #2c2546; box-shadow: inset 0 0 0 1.5px #5b4b9a; }
+html.theme-dark .kind-ic { color: #fcd34d; }
 html.theme-dark .kind-tag.reminder, html.theme-dark .task-group.reminder .group-count { color: #fcd34d; background: #3a2f12; }
 @media (prefers-reduced-motion: reduce) { .task.completing, .task.completing .title-text { animation: none; } }
 /* Kirim file ke teman: daftar teman paling atas & disorot */
@@ -715,4 +713,21 @@ html.theme-dark .kind-tag.reminder, html.theme-dark .task-group.reminder .group-
 .cloud-card.share-target .cloud-btn.small { min-width: 92px; }
 
 /* Kotak kosong di bawah chat: robot desktop "naik" ke sini saat Dashboard dibuka */
-.dock-slot { flex: none; width: 128px; height: 128px; margin: 4px auto 0; align-self: center; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-softer), transparent 72%); }
+.dock-slot { flex: none; width: var(--dock-size, 150px); height: var(--dock-size, 150px); max-width: 100%; max-height: 42vh; margin: 4px auto 0; align-self: center; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-softer), transparent 72%); }
+
+/* v1.0.24b: ikon garis (bukan emoji), centang kotak, filter To-Do / Pengingat */
+.svg-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.stat-ic { color: var(--accent-ink); }
+.stat-ic .svg-ic { width: 22px; height: 22px; }
+.group-ic { width: 18px; height: 18px; color: var(--accent-ink); align-self: center; }
+.task-group.reminder .group-ic { color: #b45309; }
+html.theme-dark .task-group.reminder .group-ic { color: #fcd34d; }
+.task .when::before { content: none; }
+.task input[type="checkbox"] { border-radius: 7px; }
+.task input[type="checkbox"]:checked::after { margin-top: -2px; }
+.kind-filter { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; background: var(--accent-softer); border: 1px solid var(--line); border-radius: 12px; }
+.kind-filter button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 9px; cursor: pointer; }
+.kind-filter button .svg-ic { width: 16px; height: 16px; }
+.kind-filter button:hover { color: var(--accent-ink); }
+.kind-filter button.on { color: var(--accent-ink); background: var(--panel); box-shadow: 0 1px 4px rgba(18,52,59,.1); }
+.cal-ic { width: 14px; height: 14px; vertical-align: -2px; }
