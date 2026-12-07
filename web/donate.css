@@ -22,6 +22,10 @@ body.dn-lock{overflow:hidden}
 .dn-lead{margin:8px 0 14px; color:#55597a; font-size:14px; line-height:1.5}
 .dn-qr-box{display:flex; flex-direction:column; align-items:center; gap:7px; padding:14px; background:#efedf8; border:2px dashed #c9c5ea}
 .dn-qr-box img{display:block; width:min(260px,70vw); height:auto; aspect-ratio:1/1; object-fit:contain; background:#fff; border:2px solid #17182a}
+.dn-qr-head{display:flex; align-items:baseline; gap:8px; width:min(260px,70vw); padding:6px 10px; color:#fff; background:#17182a; box-sizing:border-box}
+.dn-qr-head b{font:800 22px/1 'Pixelify Sans','Plus Jakarta Sans',sans-serif; letter-spacing:.12em}
+.dn-qr-head span{margin-left:auto; font-size:12px; font-weight:700; color:#16c3d6}
+.dn-qr-box img{margin-top:-7px}
 .dn-qr-box small{color:#55597a; font-size:12px}
 .dn-qr-missing{display:grid; place-items:center; width:min(260px,70vw); aspect-ratio:1/1; font-weight:700; color:#55597a; background:#fff; border:2px dashed #c9c5ea}
 
