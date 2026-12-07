@@ -33,7 +33,7 @@ body.dn-lock{overflow:hidden}
 .dn-ticker{display:flex; align-items:stretch; margin:14px 0 4px; overflow:hidden; border:2px solid #17182a; background:#17182a}
 .dn-label{flex:none; display:grid; place-items:center; padding:0 10px; font:700 12px/1 'Pixelify Sans',sans-serif; color:#17182a; background:#16c3d6; letter-spacing:.03em}
 .dn-viewport{flex:1; overflow:hidden; mask-image:linear-gradient(90deg,transparent,#000 8%,#000 92%,transparent)}
-.dn-track{display:flex; width:max-content; gap:28px; padding:8px 14px; color:#e9fbff; font-size:13px; font-weight:600; white-space:nowrap; animation:dn-marquee var(--dn-dur,20s) linear infinite}
+.dn-track{display:flex; width:max-content; gap:10px; padding:8px 14px; color:#e9fbff; font-size:13px; font-weight:600; white-space:nowrap; animation:dn-marquee var(--dn-dur,20s) linear infinite}
 .dn-ticker:hover .dn-track{animation-play-state:paused}
 @keyframes dn-marquee{to{transform:translateX(-50%)}}
 @media (prefers-reduced-motion:reduce){.dn-track{animation:none; flex-wrap:wrap; width:auto}}
