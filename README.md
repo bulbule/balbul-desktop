@@ -12,7 +12,7 @@ balBul adalah robot pixel art kecil yang melayang di desktop Windows/Mac kamu (d
 > "gw lagi program gym, ingetin latihan Senin Rabu Jumat jam 7 malam sama minum protein abis latihan"
 > → jadwal latihan + pengingat protein, berulang tiap minggu
 
-> "bikinin reminder semua hari besar Islam & nasional tahun depan, sekalian to-do feed ucapan buat Malika Travel"
+> "bikinin reminder semua hari besar Islam & nasional tahun depan, sekalian to-do feed ucapan buat toko online gw"
 > → folder 📅 Konten Hari Besar, reminder H-1 tiap hari besar, plus to-do feed lengkap dengan ide konten & teks ucapannya
 
 balBul hafal kalender Indonesia: libur nasional & cuti bersama (SKB 3 Menteri), hari besar Islam beserta tanggal Hijriah, sampai hari peringatan yang **nggak libur** tapi penting buat kerjaan & konten (Hari Ibu, Hari Guru, Hari Santri, Hari Pahlawan, dll).

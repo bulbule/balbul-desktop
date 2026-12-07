@@ -296,12 +296,12 @@ function projectBar() {
     items.push(chip(p.id, `${p.emoji} ${p.title}`, st.total ? `${st.done}/${st.total}` : '', late ? ' late' : soon ? ' soon' : ''));
   }
   if (projectFormOpen) {
-    const input = h('input', { type: 'text', maxlength: '120', placeholder: 'Nama proyek, mis. Milad Malika', class: 'project-input' });
+    const input = h('input', { type: 'text', maxlength: '120', placeholder: 'Nama folder, mis. Program Gym', class: 'project-input' });
     const date = h('input', { type: 'datetime-local', class: 'project-input', title: 'Deadline proyek (opsional)' });
     const save = async () => {
       const title = input.value.trim(); if (!title) { input.focus(); return; }
       const { data, error } = await cloud.from('projects').insert({ owner_id: cloudUser.id, title, emoji: '📁', deadline: date.value ? new Date(date.value).toISOString() : null }).select().single();
-      if (error) { cloudNotice(error.message, true); return; }
+      if (error) { cloudNotice(`Folder gagal dibuat: ${error.message}`, true); return; }
       projectFormOpen = false; activeProject = data.id; sfx('success'); await loadProjects(); render();
     };
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') { projectFormOpen = false; render(); } });
@@ -557,7 +557,7 @@ function renderTasksView() {
   }
 
   const projectUi = view === 'all' && projectsReady ? [projectBar(), p ? projectHeader(p) : null] : [];
-  $('#main').replaceChildren(hero, stats, section, ...projectUi.filter(Boolean), body);
+  $('#main').replaceChildren(hero, stats, section, h('div', { id: 'cloud-notice', class: 'cloud-notice' }), ...projectUi.filter(Boolean), body);
 
 }
 
@@ -1211,11 +1211,12 @@ async function askBalbulCloud(message){
     }
     if(typeof data?.reply!=='string'||!data.reply.trim())throw new Error('BalBul belum memberi balasan. Coba lagi.');
     const reply=plainAIText(data.reply);
-    aiLastCreated=Array.isArray(data.created)?data.created.length:0;
+    aiLastCreated=(Array.isArray(data.created)?data.created.length:0)+(Number(data.changed)||0);
     const createdItems=Array.isArray(data.created)?data.created:[];
     aiMessages.push({role:'assistant',content:reply,created:createdItems.map(c=>({kind:c.kind==='reminder'?'reminder':'task'}))});
     // Tugas/reminder baru disimpan server ke Supabase; tarik sekarang supaya langsung muncul.
-    if(Array.isArray(data.created)&&data.created.length&&accountTaskSyncReady)syncAccountTasks().catch(console.error);
+    if(((Array.isArray(data.created)&&data.created.length)||Number(data.changed)>0)&&accountTaskSyncReady)syncAccountTasks().catch(console.error);
+    if(data.project||Number(data.changed)>0)scheduleProjectReload();
     return reply;
   }finally{
     aiBusy=false;
