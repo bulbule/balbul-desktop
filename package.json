@@ -1,6 +1,6 @@
 {
   "name": "balbul-desktop",
-  "version": "1.0.23",
+  "version": "1.0.24",
   "description": "balBul - asisten desktop pixel art untuk pengingat dan to-do list",
   "main": "src/main.js",
   "scripts": {
@@ -54,7 +54,16 @@
       "installerSidebar": "build/installerSidebar.bmp",
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
-      "shortcutName": "balBul"
+      "shortcutName": "balBul",
+      "uninstallerSidebar": "build/installerSidebar.bmp",
+      "installerHeader": "build/installerHeader.bmp",
+      "installerIcon": "build/installerIcon.ico",
+      "uninstallerIcon": "build/installerIcon.ico",
+      "installerLanguages": [
+        "id_ID"
+      ],
+      "language": "1057",
+      "include": "build/installer.nsh"
     },
     "artifactName": "balBul-Setup.${ext}",
     "publish": [

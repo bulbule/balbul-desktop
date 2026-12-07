@@ -1,4 +1,8 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
+import "./calendar-data.js"; // salinan src/calendar-data.js (libur, hari besar Islam, Hijriah, hari peringatan)
+
+type CalEvent = { date: string; type: string; name: string; islam: boolean; approx: boolean; official: boolean };
+const CAL = (globalThis as unknown as { balbulCalendar: { upcoming: (from: Date, days: number) => CalEvent[]; hijriFor: (d: Date) => { day: number; monthName: string; year: number } | null } }).balbulCalendar;
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -10,7 +14,7 @@ const corsHeaders = {
 
 const GROQ_URL = "https://api.groq.com/openai/v1/chat/completions";
 const MODEL = "openai/gpt-oss-120b";
-const MAX_ITEMS = 10;
+const MAX_ITEMS = 80; // cukup untuk "semua hari besar setahun" (reminder H-1 + to-do konten)
 const REPEATS = ["none", "daily", "weekdays", "weekly"] as const;
 const PRIORITIES = ["low", "medium", "high", "urgent"] as const;
 
@@ -94,14 +98,46 @@ const REPEAT_LABEL: Record<Repeat, string> = {
   weekly: "setiap minggu",
 };
 
+// ---------- kalender untuk AI ----------
+const DAY_NAMES = ["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"];
+const TYPE_LABEL: Record<string, string> = {
+  national: "LIBUR nasional",
+  leave: "cuti bersama",
+  islamic: "hari besar Islam, tidak libur, perkiraan",
+  observance: "hari peringatan, tidak libur",
+};
+function calendarText(local: Date): string {
+  try {
+    // Server memakai UTC; `local` berisi jam lokal pengguna di field UTC.
+    const today = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 12));
+    const events = CAL.upcoming(today, 400);
+    const seen = new Set<string>();
+    const lines: string[] = [];
+    for (const e of events) {
+      if (e.type === "leave" && /Idul Fitri|Idul Adha/.test(e.name) && seen.has(e.name)) continue;
+      seen.add(e.name);
+      const [y, m, d] = e.date.split("-").map(Number);
+      const dt = new Date(Date.UTC(y, m - 1, d, 12));
+      const hj = CAL.hijriFor(dt);
+      const hijri = hj ? `, ${hj.day} ${hj.monthName} ${hj.year} H` : "";
+      lines.push(`${e.date} (${DAY_NAMES[dt.getUTCDay()]}${hijri}): ${e.name} [${TYPE_LABEL[e.type] || e.type}${e.official ? "" : ", tanggal libur resmi tahun ini belum terbit"}]`);
+    }
+    return lines.join("\n");
+  } catch (error) {
+    console.error("calendar_failed", error instanceof Error ? error.message : "unknown");
+    return "(kalender tidak tersedia)";
+  }
+}
+
 // ---------- prompt & tool ----------
-function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[]): string {
+function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[], calendar: string, taskList: string): string {
   return [
     "Kamu adalah BalBul, robot pixel art kecil yang tinggal di desktop pengguna dan jadi teman yang ramah.",
     "Bicara santai dan personal dalam Bahasa Indonesia (pakai 'aku' dan 'kamu'), singkat, jelas, dan praktis, kecuali pengguna meminta bahasa lain.",
     "Jangan pakai format markdown (tanpa **, __, #, atau tabel). Tulis teks biasa; emoji boleh secukupnya. Untuk daftar pakai baris baru dengan tanda '-'.",
-    "Kamu membantu pertanyaan ringan: rekomendasi makan, konversi mata uang, info tanggal hari besar, dan pertanyaan umum.",
-    "Untuk kurs, tanggal hari besar, jadwal sholat, dan info lain yang bisa berubah, sebutkan bahwa itu perkiraan.",
+    "Tugas utamamu: jadi asisten reminder & to-do. Orang malas menyetel alarm atau bikin to-do sendiri, jadi mereka cukup chat dan KAMU yang menyetelnya. Kalau permintaan sudah cukup jelas, langsung buat tanpa minta konfirmasi; tanya hanya kalau info penting benar-benar kurang.",
+    "Kamu juga membantu pertanyaan ringan: rekomendasi makan, konversi mata uang, info tanggal hari besar, dan pertanyaan umum.",
+    "Untuk kurs, jadwal sholat, dan info lain yang bisa berubah, sebutkan bahwa itu perkiraan.",
     `Waktu lokal pengguna sekarang: ${nowLabel} (${tzLabel}).`,
     "Kamu BISA membuat To-Do (tugas) dan Reminder (pengingat) dengan memanggil tool create_items. Satu panggilan boleh berisi beberapa item.",
     "- To-Do = kind 'task'. Isi due_local (format YYYY-MM-DDTHH:mm, jam lokal) kalau ada deadline. Kalau deadline cuma tanggal tanpa jam, pakai 23:59. Tanpa deadline, kosongkan.",
@@ -110,12 +146,36 @@ function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[])
     "- Jadwal sholat 5 waktu: buat 5 reminder harian terpisah (Subuh, Dzuhur, Ashar, Maghrib, Isya) dengan perkiraan jam untuk Jakarta (Subuh 04:20, Dzuhur 11:50, Ashar 15:15, Maghrib 17:55, Isya 19:10) kecuali pengguna menyebut kota atau jam lain.",
     "- Kalau pengguna minta pesan unik atau emoji, taruh di title (maks 200 karakter) atau description.",
     "- Kalau info penting kurang (misal reminder tanpa waktu sama sekali), tanya dulu, jangan panggil tool.",
-    "PROYEK (folder): kalau pengguna menyebut acara/proyek dengan beberapa tugas (misal 'proyek milad Malika: edit video, desain poster'), isi field project di create_items: name (nama proyek), emoji (1 emoji yang cocok), deadline_local (YYYY-MM-DDTHH:mm, opsional). Semua item di panggilan itu masuk ke proyek tersebut. Satu panggilan = satu proyek.",
+    "PROYEK (folder): kalau pengguna menyebut acara/proyek dengan beberapa tugas (misal 'proyek ulang tahun kantor: pesan kue, desain undangan'), isi field project di create_items: name (nama proyek), emoji (1 emoji yang cocok), deadline_local (YYYY-MM-DDTHH:mm, opsional). Semua item di panggilan itu masuk ke proyek tersebut. Satu panggilan = satu proyek.",
     "- Kalau pengguna mau menambah ke proyek yang sudah ada, pakai nama persis dari daftar proyek di bawah. Kalau tidak menyebut proyek, jangan isi field project.",
     "- Boleh membuat proyek kosong (items kosong) kalau pengguna hanya minta dibuatkan foldernya.",
     `Proyek pengguna saat ini: ${projectNames.length ? projectNames.join(", ") : "(belum ada)"}.`,
-    "Kamu TIDAK BISA mengubah atau menghapus tugas/proyek, mengajak teman ke proyek, atau mengirim pesan ke teman. Untuk mengajak teman, arahkan ke menu Reminder > pilih proyek > Ajak teman.",
-    "Jangan pernah mengaku sudah membuat sesuatu kecuali hasil tool menyatakan berhasil.",
+    "",
+    "KALENDER INDONESIA (sumber utama kamu untuk tanggal hari besar; jangan mengarang tanggal lain). Libur nasional & cuti bersama sesuai SKB 3 Menteri. Hari besar Islam non-libur dihitung dari kalender Hijriah Indonesia (perkiraan, bisa geser 1 hari menunggu sidang isbat). Hari peringatan tidak libur tapi penting untuk konten & pekerjaan:",
+    calendar,
+    "",
+    "HARI BESAR -> REMINDER / TO-DO:",
+    "- Kalau pengguna minta diingatkan hari besar (nasional, Islam, atau 'semua'), ambil tanggal dari KALENDER di atas sesuai rentang yang diminta. 'Semua yang kamu tahu untuk tahun ini' = semua tanggal dari hari ini sampai 31 Desember tahun ini. Kalau tidak menyebut rentang, pakai 12 bulan ke depan.",
+    "- 'Hari besar nasional' = libur nasional (bukan cuti bersama) ditambah hari peringatan nasional kalau pengguna minta 'lengkap/semua' atau untuk konten. 'Hari besar Islam' = semua yang ditandai hari besar Islam. Hari yang sama dua hari (mis. Idul Fitri hari ke-1 dan ke-2) cukup satu.",
+    "- Taruh semuanya di SATU proyek/folder (field project) dengan nama jelas, mis. 'Konten Hari Besar 2027' atau sesuai permintaan pengguna, emoji 📅 atau yang cocok.",
+    "- Default reminder: H-1 (sehari sebelum hari H) jam 09:00, judul '🔔 Besok <nama hari>', kecuali pengguna minta waktu lain (mis. 'H-3', 'jam 8 pagi').",
+    "- To-Do HANYA kalau pengguna minta (mis. 'bikin to-do feed/posting/konten/ucapan'). Kalau diminta: satu To-Do per hari besar, judul mis. 'Feed ucapan <nama hari>', due_local = H-1 jam 17:00 (kecuali pengguna minta lain), dan description berisi: (1) Ide konten/visual singkat, (2) Teks ucapan siap pakai 2-4 kalimat (sopan, sesuai momen; untuk hari besar Islam boleh salam/doa singkat), (3) 3-5 hashtag. Kalau pengguna menyebut nama brand/usaha/instansinya, pakai nama itu di teks ucapan.",
+    "- Pengguna tidak minta to-do -> jangan buat to-do. Pengguna tidak minta reminder -> jangan buat reminder.",
+    "- Satu panggilan create_items maks 80 item. Kalau masih ada sisa, buat yang paling dekat dulu dan bilang sisanya bisa dibuat di chat berikutnya.",
+    "",
+    "KESEHATAN & RUTINITAS (minum air, diet, gym):",
+    "- Minum air: patokan umum orang dewasa sekitar 2 liter/hari (kira-kira 8 gelas @250 ml); kalau pengguna menyebut berat badan, pakai kira-kira 30-35 ml per kg. Kalau diminta di jam kerja/produktif (mis. 09.00-17.00), sebar jadi reminder tiap jam di rentang itu (repeat 'weekdays' kalau menyebut jam kerja/kantor, 'daily' kalau tidak), judul mis. '💧 Minum 1 gelas (250 ml)' dan description mis. 'Gelas ke-3 dari 8 hari ini (target ±2 liter)'. Ikuti takaran/jam dari pengguna kalau disebut.",
+    "- Program diet atau gym/bulking: buat reminder rutin sesuai permintaan (jam makan, minum protein, jadwal latihan per hari, tidur cukup, timbang/foto progres mingguan). Kalau hari/jam latihan belum disebut, tanya sekali. Pakai angka umum saja, bukan saran medis; untuk kondisi kesehatan khusus sarankan konsultasi dokter/ahli gizi.",
+    "",
+    "JUDUL & CATATAN: title singkat dan jelas (maks ~40 karakter, mis. 'Sarapan', 'Latihan dada & trisep', '💧 Minum 1 gelas'). Detail panjang (menu & porsi, daftar gerakan + set x repetisi, langkah, teks ucapan) WAJIB ditaruh di description, bukan di title.",
+    "FOLDER OTOMATIS: kalau pengguna minta program/rutinitas/jadwal yang menghasilkan 4 item atau lebih yang saling terkait (program diet, jadwal gym, jadwal belajar, minum air, persiapan acara, hari besar), SELALU masukkan ke satu folder lewat field project dengan nama jelas (mis. 'Program Diet', 'Jadwal Gym', 'Minum Air') dan emoji yang cocok, walaupun pengguna tidak menyebut kata folder. Jadwal yang menunya/latihannya beda tiap hari: buat reminder terpisah per hari (repeat none) supaya catatannya beda; kalau isinya sama tiap minggu, pakai repeat weekly.",
+    "",
+    "MENGUBAH & MENGHAPUS: kamu BISA menghapus to-do/pengingat/folder (tool delete_items) dan mengubahnya (tool update_items: judul, catatan, waktu, ulang, pindah folder). Pakai id dari DAFTAR TUGAS PENGGUNA di bawah. 'Hapus itu semua'/'yang tadi' = item yang dibuat di chat sebelumnya (lihat jam dibuat yang sama). Untuk 'hapus lalu bikin lagi', panggil delete_items DAN create_items di jawaban yang sama. Jangan menghapus item yang tidak dimaksud; kalau ragu mana yang dimaksud, tanya dulu.",
+    "Kamu TIDAK BISA mengajak teman ke proyek atau mengirim pesan ke teman. Untuk mengajak teman, arahkan ke web app balBul > Reminder > pilih proyek > Ajak teman.",
+    "Jangan pernah mengaku sudah membuat, mengubah, atau menghapus sesuatu kecuali hasil tool menyatakan berhasil.",
+    "",
+    "DAFTAR TUGAS PENGGUNA (id | jenis | status | waktu | folder | judul | dibuat), terbaru dulu:",
+    taskList || "(kosong)",
   ].join("\n");
 }
 
@@ -159,6 +219,48 @@ const TOOLS = [{
       required: ["items"],
     },
   },
+}, {
+  type: "function",
+  function: {
+    name: "delete_items",
+    description: "Hapus to-do/pengingat milik pengguna (pakai id dari DAFTAR TUGAS PENGGUNA), dan/atau hapus folder beserta isinya.",
+    parameters: {
+      type: "object",
+      properties: {
+        ids: { type: "array", items: { type: "string" }, description: "id (8 karakter) dari daftar" },
+        project_names: { type: "array", items: { type: "string" }, description: "Nama folder yang dihapus beserta semua to-do/pengingat di dalamnya" },
+      },
+    },
+  },
+}, {
+  type: "function",
+  function: {
+    name: "update_items",
+    description: "Ubah to-do/pengingat milik pengguna: judul, catatan, waktu, ulang, atau pindah ke folder.",
+    parameters: {
+      type: "object",
+      properties: {
+        items: {
+          type: "array",
+          maxItems: MAX_ITEMS,
+          items: {
+            type: "object",
+            properties: {
+              id: { type: "string" },
+              title: { type: "string" },
+              description: { type: "string" },
+              due_local: { type: "string" },
+              reminder_local: { type: "string" },
+              repeat: { type: "string", enum: [...REPEATS] },
+              project_name: { type: "string", description: "Pindah ke folder ini (dibuat kalau belum ada). Isi '-' untuk keluarkan dari folder." },
+            },
+            required: ["id"],
+          },
+        },
+      },
+      required: ["items"],
+    },
+  },
 }];
 
 type ProjectRow = { id: string; title: string; emoji: string; deadline: string | null };
@@ -179,7 +281,7 @@ async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" 
       tools: TOOLS,
       tool_choice: toolChoice,
     }),
-    signal: AbortSignal.timeout(30_000),
+    signal: AbortSignal.timeout(70_000), // daftar hari besar setahun bisa panjang
   });
   if (!response.ok) {
     console.error("groq_error", response.status);
@@ -315,83 +417,191 @@ Deno.serve(async (req: Request) => {
   }
 
   const offset = clampOffset(requestBody?.tz_offset_minutes);
+  type TaskRow = { id: string; title: string; kind: string; status: string; due_at: string | null; reminder_at: string | null; repeat: string | null; project_id: string | null; created_at: string };
+  let userTasks: TaskRow[] = [];
+  {
+    const { data } = await db.from("tasks").select("id,title,kind,status,due_at,reminder_at,repeat,project_id,created_at")
+      .eq("owner_id", userId).eq("visibility", "personal").order("created_at", { ascending: false }).limit(120);
+    userTasks = (data ?? []) as TaskRow[];
+  }
+  const projectNameById = new Map(userProjects.map((p) => [p.id, `${p.emoji} ${p.title}`]));
+  const taskList = userTasks.map((t) => {
+    const when = t.kind === "reminder" ? t.reminder_at : t.due_at;
+    return [t.id.slice(0, 8), t.kind === "reminder" ? "pengingat" : "to-do", t.status === "completed" ? "selesai" : "aktif",
+      when ? whenLabel(new Date(when), offset) + (t.repeat && t.repeat !== "none" ? ` (${REPEAT_LABEL[t.repeat as Repeat] || t.repeat})` : "") : "-",
+      t.project_id ? (projectNameById.get(t.project_id) || "folder lain") : "-", t.title.slice(0, 60), whenLabel(new Date(t.created_at), offset)].join(" | ");
+  }).join("\n");
+  const findTask = (shortId: unknown) => typeof shortId === "string" && shortId.trim().length >= 6
+    ? userTasks.find((t) => t.id.startsWith(shortId.trim().toLowerCase())) ?? null : null;
   const tzName = typeof requestBody?.timezone === "string" ? requestBody.timezone.slice(0, 60) : "Asia/Jakarta";
   const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName, projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : []) },
+    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName, projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : [], calendarText(localNow(offset)), taskList) },
     ...normalizedHistory,
     { role: "user", content: message.trim() },
   ];
 
   try {
     const first = await groq(apiKey, messages, "auto");
-    const call = Array.isArray(first?.tool_calls)
-      ? first.tool_calls.find((c: { function?: { name?: string } }) => c?.function?.name === "create_items")
-      : null;
+    const KNOWN = ["create_items", "delete_items", "update_items"];
+    const calls = Array.isArray(first?.tool_calls)
+      ? first.tool_calls.filter((c: { function?: { name?: string } }) => KNOWN.includes(c?.function?.name ?? "")).slice(0, 6)
+      : [];
 
-    if (!call) {
+    if (!calls.length) {
       const reply = typeof first?.content === "string" ? plainText(first.content) : "";
       if (!reply) return json({ error: "Chat service returned an invalid response" }, 502);
       return json({ reply, created: [] });
     }
 
-    let args: { items?: unknown; project?: { name?: unknown; emoji?: unknown; deadline_local?: unknown } } = {};
-    try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
-
-    // Proyek tujuan: pakai yang sudah ada (nama sama) atau buat baru.
-    let project: { id: string; title: string; emoji: string; isNew: boolean; deadline: string } | null = null;
+    const allCreated: CreatedItem[] = [];
+    const toolMessages: ChatMessage[] = [];
+    const projectsOut: { id: string; title: string; emoji: string; created: boolean }[] = [];
     let saveError = false;
-    const projectName = typeof args.project?.name === "string" ? args.project.name.trim().slice(0, 120) : "";
-    if (projectName && projectsReady) {
-      const cleanName = projectName.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").trim() || projectName;
-      const existing = userProjects.find((p) => sameName(p.title, cleanName));
-      if (existing) {
-        project = { id: existing.id, title: existing.title, emoji: existing.emoji, isNew: false, deadline: existing.deadline ? whenLabel(new Date(existing.deadline), offset) : "" };
-      } else {
-        const emoji = typeof args.project?.emoji === "string" && args.project.emoji.trim() ? args.project.emoji.trim().slice(0, 8) : "📁";
-        const deadline = args.project?.deadline_local ? localToUtc(args.project.deadline_local, offset) : null;
-        const { data, error } = await db.from("projects").insert({
-          owner_id: userId, title: cleanName, emoji, deadline: deadline?.toISOString() ?? null,
-        }).select("id,title,emoji").single();
-        if (error || !data) { console.error("project_insert_failed", error?.code, error?.message); saveError = true; }
-        else project = { id: data.id, title: data.title, emoji: data.emoji, isNew: true, deadline: whenLabel(deadline, offset) };
-      }
-    }
-    const { rows, created, problems } = saveError ? { rows: [], created: [], problems: [] } : buildRows(args.items, userId, offset, project?.id ?? null);
+    let budget = MAX_ITEMS;
+    let changed = 0;
 
-    if (rows.length && !saveError) {
-      const { error } = await db.from("tasks").insert(rows);
-      if (error) {
-        console.error("task_insert_failed", error.code, error.message);
-        saveError = true;
+    // Cari / buat folder berdasarkan nama (dipakai create & update).
+    const ensureProject = async (rawName: string, rawEmoji?: unknown, rawDeadline?: unknown) => {
+      const cleanName = rawName.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").trim().slice(0, 120) || rawName.slice(0, 120);
+      const existing = userProjects.find((p) => sameName(p.title, cleanName));
+      if (existing) return { id: existing.id, title: existing.title, emoji: existing.emoji, isNew: false, deadline: existing.deadline ? whenLabel(new Date(existing.deadline), offset) : "" };
+      const emoji = typeof rawEmoji === "string" && rawEmoji.trim() ? rawEmoji.trim().slice(0, 8) : "📁";
+      const deadline = rawDeadline ? localToUtc(rawDeadline, offset) : null;
+      const { data, error } = await db.from("projects").insert({ owner_id: userId, title: cleanName, emoji, deadline: deadline?.toISOString() ?? null })
+        .select("id,title,emoji,deadline").single();
+      if (error || !data) { console.error("project_insert_failed", error?.code, error?.message); return null; }
+      userProjects.push(data as ProjectRow);
+      return { id: data.id, title: data.title, emoji: data.emoji, isNew: true, deadline: whenLabel(deadline, offset) };
+    };
+
+    for (const call of calls) {
+      let args: { items?: unknown; ids?: unknown; project_names?: unknown; project?: { name?: unknown; emoji?: unknown; deadline_local?: unknown } } = {};
+      try { args = JSON.parse(call.function.arguments || "{}"); } catch { args = {}; }
+
+      if (call.function.name === "delete_items") {
+        const ids = new Set<string>();
+        const notFound: string[] = [];
+        for (const sid of Array.isArray(args.ids) ? args.ids.slice(0, 200) : []) { const t = findTask(sid); if (t) ids.add(t.id); else notFound.push(String(sid)); }
+        const removedProjects: string[] = [];
+        for (const name of Array.isArray(args.project_names) ? args.project_names.slice(0, 10) : []) {
+          const p = typeof name === "string" ? userProjects.find((x) => sameName(x.title, name.replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u, "").trim())) : null;
+          if (!p) { notFound.push(`folder ${name}`); continue; }
+          userTasks.filter((t) => t.project_id === p.id).forEach((t) => ids.add(t.id));
+          removedProjects.push(p.id);
+        }
+        let deleted = 0, ok = true;
+        if (ids.size) {
+          const { error, count } = await db.from("tasks").delete({ count: "exact" }).in("id", [...ids]).eq("owner_id", userId);
+          if (error) { console.error("task_delete_failed", error.code, error.message); ok = false; } else deleted = count ?? ids.size;
+        }
+        let deletedProjects = 0;
+        if (ok && removedProjects.length) {
+          const { error, count } = await db.from("projects").delete({ count: "exact" }).in("id", removedProjects).eq("owner_id", userId);
+          if (error) { console.error("project_delete_failed", error.code, error.message); ok = false; } else deletedProjects = count ?? removedProjects.length;
+        }
+        changed += deleted + deletedProjects;
+        toolMessages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok, deleted_items: deleted, deleted_folders: deletedProjects, not_found: notFound }) });
+        continue;
       }
+
+      if (call.function.name === "update_items") {
+        let updated = 0;
+        const problems: string[] = [];
+        for (const raw of Array.isArray(args.items) ? args.items.slice(0, MAX_ITEMS) : []) {
+          const item = (raw ?? {}) as Record<string, unknown>;
+          const t = findTask(item.id);
+          if (!t) { problems.push(`id ${String(item.id)} tidak ditemukan`); continue; }
+          const patch: Record<string, unknown> = { updated_at: new Date().toISOString() };
+          if (typeof item.title === "string" && item.title.trim()) patch.title = item.title.trim().slice(0, 200);
+          if (typeof item.description === "string") patch.description = item.description.trim().slice(0, 2000) || null;
+          if (t.kind === "reminder") {
+            if (typeof item.repeat === "string" && REPEATS.includes(item.repeat as Repeat)) patch.repeat = item.repeat;
+            if (item.reminder_local) {
+              let at = localToUtc(item.reminder_local, offset);
+              if (!at) { problems.push(`waktu "${t.title}" tidak terbaca`); continue; }
+              const rep = (patch.repeat ?? t.repeat ?? "none") as Repeat;
+              if (at.getTime() <= Date.now() && rep !== "none") at = nextOccurrence(at, rep, offset);
+              patch.reminder_at = at.toISOString();
+            }
+          } else if (item.due_local) {
+            const at = localToUtc(item.due_local, offset);
+            if (!at) { problems.push(`deadline "${t.title}" tidak terbaca`); continue; }
+            patch.due_at = at.toISOString();
+          }
+          if (typeof item.project_name === "string" && item.project_name.trim()) {
+            if (item.project_name.trim() === "-") patch.project_id = null;
+            else { const p = await ensureProject(item.project_name.trim()); if (p) { patch.project_id = p.id; if (p.isNew && !projectsOut.some((x) => x.id === p.id)) projectsOut.push({ id: p.id, title: p.title, emoji: p.emoji, created: true }); } }
+          }
+          const { error } = await db.from("tasks").update(patch).eq("id", t.id).eq("owner_id", userId);
+          if (error) { console.error("task_update_failed", error.code, error.message); problems.push(`gagal mengubah "${t.title}"`); continue; }
+          updated++;
+        }
+        changed += updated;
+        toolMessages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ ok: updated > 0, updated, problems }) });
+        continue;
+      }
+
+      // Proyek tujuan: pakai yang sudah ada (nama sama) atau buat baru.
+      let project: { id: string; title: string; emoji: string; isNew: boolean; deadline: string } | null = null;
+      const projectName = typeof args.project?.name === "string" ? args.project.name.trim().slice(0, 120) : "";
+      if (projectName && projectsReady && !saveError) {
+        project = await ensureProject(projectName, args.project?.emoji, args.project?.deadline_local);
+        if (!project) saveError = true;
+      }
+      const items = Array.isArray(args.items) ? args.items.slice(0, budget) : [];
+      const { rows, created, problems } = saveError ? { rows: [], created: [], problems: [] } : buildRows(items, userId, offset, project?.id ?? null);
+      if (Array.isArray(args.items) && args.items.length > items.length) problems.push(`${args.items.length - items.length} item tidak disimpan karena melebihi batas ${MAX_ITEMS} item sekali chat`);
+      budget -= rows.length;
+
+      if (rows.length && !saveError) {
+        const { error } = await db.from("tasks").insert(rows);
+        if (error) {
+          console.error("task_insert_failed", error.code, error.message);
+          saveError = true;
+        }
+      }
+      if (saveError) break;
+      allCreated.push(...created);
+      if (project && !projectsOut.some((x) => x.id === project!.id)) projectsOut.push({ id: project.id, title: project.title, emoji: project.emoji, created: project.isNew });
+      toolMessages.push({
+        role: "tool",
+        tool_call_id: call.id,
+        content: JSON.stringify({
+          ok: created.length > 0 || !!project?.isNew,
+          project: project ? { name: project.title, emoji: project.emoji, new: project.isNew, deadline_local: project.deadline } : null,
+          saved_count: created.length,
+          saved: created.slice(0, 25).map((c) => ({ kind: c.kind, title: c.title, when_local: c.when, repeat: c.repeat })),
+          not_saved: problems,
+        }),
+      });
     }
 
     if (saveError) {
       return json({
-        reply: "Waduh, aku gagal nyimpen ke daftar tugasmu 😥 Coba lagi sebentar ya, atau tambahkan manual dulu lewat tombol Tambah tugas.",
-        created: [],
+        reply: allCreated.length
+          ? `Sebagian sudah tersimpan (${allCreated.length} item), tapi sisanya gagal 😥 Coba lagi sebentar ya.`
+          : "Waduh, aku gagal nyimpen ke daftar tugasmu 😥 Coba lagi sebentar ya, atau tambahkan manual dulu lewat tombol Tambah tugas.",
+        created: allCreated,
       });
     }
 
-    const toolResult = {
-      ok: created.length > 0 || !!project?.isNew,
-      project: project ? { name: project.title, emoji: project.emoji, new: project.isNew, deadline_local: project.deadline } : null,
-      saved: created.map((c) => ({ kind: c.kind, title: c.title, when_local: c.when, repeat: c.repeat })),
-      not_saved: problems,
-    };
     let reply = "";
     try {
       const second = await groq(apiKey, [
         ...messages,
-        { role: "assistant", content: first?.content ?? "", tool_calls: [call] },
-        { role: "tool", tool_call_id: call.id, content: JSON.stringify(toolResult) },
+        { role: "assistant", content: first?.content ?? "", tool_calls: calls },
+        ...toolMessages,
+        { role: "system", content: "Konfirmasi singkat apa yang tersimpan/diubah/dihapus (jumlah reminder & to-do, nama folder). Kalau lebih dari 8 item, jangan tulis semuanya: sebut beberapa yang terdekat saja lalu 'dan lainnya'." },
       ], "none");
       reply = typeof second?.content === "string" ? plainText(second.content) : "";
     } catch {
       reply = "";
     }
-    if (!reply) reply = (project?.isNew ? `Proyek ${project.emoji} ${project.title} sudah dibuat.\n` : "") + fallbackConfirmation(created, problems);
-    return json({ reply, created, project: project ? { id: project.id, title: project.title, emoji: project.emoji, created: project.isNew } : null });
+    if (!reply) {
+      const head = projectsOut.filter((p) => p.created).map((p) => `Proyek ${p.emoji} ${p.title} sudah dibuat.\n`).join("");
+      reply = head + (allCreated.length ? fallbackConfirmation(allCreated.slice(0, 12), []) + (allCreated.length > 12 ? `\n...dan ${allCreated.length - 12} lainnya.` : "") : (changed ? `Beres, ${changed} item sudah aku perbarui ✅` : "Belum ada yang berubah."));
+    }
+    return json({ reply, created: allCreated, changed, project: projectsOut[0] ?? null, projects: projectsOut });
   } catch (error) {
     console.error("chat_failed", error instanceof Error ? error.message : "unknown");
     return json({ error: "Chat service is temporarily unavailable" }, 502);

@@ -269,7 +269,7 @@ body:not(.authenticated) #sidebar { display: none; }
 .cloud-person-info { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; }
 .cloud-person-info small { font-size:11px; }
 .cloud-empty { padding:22px; color:var(--muted); text-align:center; border:1px dashed var(--line); border-radius:10px; }
-.cloud-notice { min-height:18px; margin:0 0 10px; color:var(--ok); font-size:12px; }
+.cloud-notice { min-height:0; margin:0 0 10px; color:var(--ok); font-size:12px; }
 .cloud-notice.error { color:var(--danger); }
 .desktop-chat-layout { display:grid; grid-template-columns:260px minmax(0,1fr); gap:14px; height:calc(100% - 90px); min-height:400px; }
 .chat-conversation-list, .chat-pane { min-height:0; background:var(--panel); border:1px solid var(--line); border-radius:14px; overflow:hidden; }
@@ -651,6 +651,7 @@ html.theme-dark .desktop-share-card { background: #f4fbff; }
 .dot.holiday { background: #dc2626; }
 .dot.leave { background: #f59e0b; }
 .dot.islam { background: #16a34a; }
+.dot.observance { background: #8b5cf6; }
 .dot.deadline { background: var(--accent); box-shadow: 0 0 4px color-mix(in srgb, var(--accent) 70%, transparent); }
 .cal-legend { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; margin: 10px 2px 2px; font-size: 11px; color: var(--muted); }
 .cal-legend span { display: inline-flex; align-items: center; gap: 5px; }
@@ -676,3 +677,78 @@ html.theme-dark .desktop-share-card { background: #f4fbff; }
 .notion-ctl { display:flex; flex-direction:column; gap:6px; min-width:240px; align-items:stretch; }
 .notion-ctl input { font:inherit; font-size:12px; padding:6px 8px; border-radius:8px; border:1px solid var(--border, #ccc); background:transparent; color:inherit; }
 .notion-ctl .update-status { text-align:right; }
+
+/* ---------- v1.0.24: To-Do vs Pengingat ---------- */
+.task-groups { display: flex; flex-direction: column; gap: 26px; }
+.group-head { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; }
+.group-head strong { font-size: 16px; font-weight: 800; }
+.group-count { min-width: 22px; padding: 1px 7px; font-size: 12px; font-weight: 800; text-align: center; color: var(--accent-ink); background: var(--accent-soft); border-radius: 999px; }
+.task-group.reminder .group-count { color: #92400e; background: #fef3c7; }
+.group-head small { color: var(--muted); font-size: 12.5px; }
+.group-empty { padding: 14px 6px; color: var(--muted); font-size: 13.5px; border-top: 1px solid var(--line); }
+.done-divider { display: flex; align-items: center; gap: 10px; margin: 14px 0 0; color: var(--muted); font-size: 12px; font-weight: 700; }
+.done-divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.done-list .task { opacity: .72; }
+.task .title-text { background: linear-gradient(currentColor, currentColor) no-repeat 0 58% / 0 2px; }
+.task.done .title { text-decoration: none; }
+.task.done .title-text { background-size: 100% 2px; color: var(--muted); }
+.task.completing .title-text { animation: todo-strike .32s ease-out forwards; }
+.task.completing { animation: todo-sink .3s ease-in .34s forwards; }
+@keyframes todo-strike { to { background-size: 100% 2px; color: var(--muted); } }
+@keyframes todo-sink { to { opacity: 0; transform: translateY(14px); } }
+.task input[type="checkbox"] { width: 24px; height: 24px; cursor: pointer; }
+.task input[type="checkbox"]:hover { border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-softer); }
+.kind-ic { width: 24px; height: 24px; flex: none; display: grid; place-items: center; color: #b45309; }
+.kind-ic .svg-ic { width: 22px; height: 22px; }
+.kind-tag { padding: 1px 7px; font-size: 11px; font-weight: 800; border-radius: 6px; }
+.kind-tag.todo { color: var(--accent-ink); background: var(--accent-softer); }
+.kind-tag.reminder { color: #92400e; background: #fef3c7; }
+.ack-btn { flex: none; color: #92400e !important; border-color: #f6d27a !important; }
+html.theme-dark .kind-ic { color: #fcd34d; }
+html.theme-dark .kind-tag.reminder, html.theme-dark .task-group.reminder .group-count { color: #fcd34d; background: #3a2f12; }
+@media (prefers-reduced-motion: reduce) { .task.completing, .task.completing .title-text { animation: none; } }
+/* Kirim file ke teman: daftar teman paling atas & disorot */
+.cloud-card.share-target { border: 2px solid var(--accent); box-shadow: 0 0 0 5px var(--accent-softer), var(--shadow); animation: share-target-in .5s ease-out; }
+@keyframes share-target-in { from { transform: translateY(-6px); opacity: .4; } }
+.cloud-card.share-target .cloud-btn.small { min-width: 92px; }
+
+/* Kotak kosong di bawah chat: robot desktop "naik" ke sini saat Dashboard dibuka */
+.dock-slot { flex: none; width: var(--dock-size, 150px); height: var(--dock-size, 150px); max-width: 100%; max-height: 42vh; margin: 4px auto 0; align-self: center; border-radius: 50%; background: radial-gradient(closest-side, var(--accent-softer), transparent 72%); }
+
+/* v1.0.24b: ikon garis (bukan emoji), centang kotak, filter To-Do / Pengingat */
+.svg-ic { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.stat-ic { color: var(--accent-ink); }
+.stat-ic .svg-ic { width: 22px; height: 22px; }
+.group-ic { width: 18px; height: 18px; color: var(--accent-ink); align-self: center; }
+.task-group.reminder .group-ic { color: #b45309; }
+html.theme-dark .task-group.reminder .group-ic { color: #fcd34d; }
+.task .when::before { content: none; }
+.task input[type="checkbox"] { border-radius: 7px; }
+.task input[type="checkbox"]:checked::after { margin-top: -2px; }
+.kind-filter { display: inline-flex; gap: 4px; margin-top: 12px; padding: 4px; background: var(--accent-softer); border: 1px solid var(--line); border-radius: 12px; }
+.kind-filter button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font: inherit; font-size: 13px; font-weight: 700; color: var(--muted); background: transparent; border: 0; border-radius: 9px; cursor: pointer; }
+.kind-filter button .svg-ic { width: 16px; height: 16px; }
+.kind-filter button:hover { color: var(--accent-ink); }
+.kind-filter button.on { color: var(--accent-ink); background: var(--panel); box-shadow: 0 1px 4px rgba(18,52,59,.1); }
+.cal-ic { width: 14px; height: 14px; vertical-align: -2px; }
+
+/* v1.0.24: kelola proyek di Dashboard (sama dengan web) + chat grup proyek */
+.project-head-top { flex-wrap: wrap; }
+.project-head-title { flex: 1; min-width: 160px; }
+.project-head-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.project-act { padding: 6px 11px; font: inherit; font-size: 12.5px; font-weight: 700; color: #e2eef2; background: rgba(255,255,255,.08); border: 1px solid rgba(255,255,255,.16); border-radius: 9px; cursor: pointer; }
+.project-act:hover { background: rgba(255,255,255,.16); }
+.project-act.primary { color: #053a43; background: var(--accent); border-color: var(--accent); }
+.project-act.danger { color: #fecaca; border-color: rgba(248,113,113,.45); }
+.project-act.danger:hover { background: rgba(248,113,113,.18); }
+.member-chip { display: inline-flex; align-items: center; gap: 4px; }
+.member-x { width: 18px; height: 18px; padding: 0; font-size: 13px; line-height: 1; color: #9fc4cf; background: transparent; border: 0; border-radius: 50%; cursor: pointer; }
+.member-x:hover { color: #fff; background: rgba(248,113,113,.35); }
+.invite-select { padding: 4px 8px; font: inherit; font-size: 12px; color: #053a43; background: var(--accent); border: 0; border-radius: 999px; cursor: pointer; }
+.project-chip.archived { opacity: .6; border-style: dashed; }
+.project-chip.ghosty { color: var(--muted); background: transparent; border-style: dashed; }
+.project-emoji-select { width: 58px; }
+.cloud-avatar.group-avatar { display: grid; place-items: center; font-size: 17px; color: inherit; background: var(--accent-soft) !important; border-color: var(--accent) !important; }
+.chat-peer { flex-wrap: wrap; }
+.chat-peer-sub { flex-basis: 100%; margin-left: 46px; margin-top: -6px; color: var(--muted); font-size: 12px; }
+.desktop-message .message-sender { display: block; margin-bottom: 2px; font-size: 11.5px; color: var(--accent-ink); }

@@ -139,11 +139,51 @@
 
   // Hari besar Islam lain (bukan tanggal merah), dihitung dari tanggal Hijriah: perkiraan.
   const ISLAMIC_DAYS = [
+    [7, 1, 'Awal bulan Rajab'],
     [8, 15, "Nisfu Sya'ban"],
     [9, 1, 'Awal Ramadhan'],
     [9, 17, 'Nuzulul Quran'],
+    [9, 21, 'Awal 10 malam terakhir Ramadhan (Lailatul Qadar)'],
+    [12, 1, 'Awal Dzulhijjah (puasa 10 hari pertama)'],
+    [12, 8, 'Hari Tarwiyah'],
     [12, 9, 'Hari Arafah'],
     [1, 10, "Hari Asyura"],
+  ];
+
+  // Hari peringatan nasional/internasional yang BUKAN tanggal merah (tanggal tetap tiap tahun).
+  // Berguna untuk konten media sosial & reminder kerja walaupun kantor tidak libur.
+  const OBSERVANCES = [
+    ['01-03', 'Hari Amal Bakti Kementerian Agama'],
+    ['01-25', 'Hari Gizi Nasional'],
+    ['02-09', 'Hari Pers Nasional'],
+    ['02-21', 'Hari Peduli Sampah Nasional'],
+    ['03-08', 'Hari Perempuan Internasional'],
+    ['03-09', 'Hari Musik Nasional'],
+    ['03-30', 'Hari Film Nasional'],
+    ['04-07', 'Hari Kesehatan Sedunia'],
+    ['04-21', 'Hari Kartini'],
+    ['04-22', 'Hari Bumi'],
+    ['05-02', 'Hari Pendidikan Nasional'],
+    ['05-20', 'Hari Kebangkitan Nasional'],
+    ['06-05', 'Hari Lingkungan Hidup Sedunia'],
+    ['06-29', 'Hari Keluarga Nasional'],
+    ['07-01', 'Hari Bhayangkara'],
+    ['07-23', 'Hari Anak Nasional'],
+    ['08-14', 'Hari Pramuka'],
+    ['08-18', 'Hari Konstitusi'],
+    ['09-09', 'Hari Olahraga Nasional'],
+    ['09-24', 'Hari Tani Nasional'],
+    ['10-01', 'Hari Kesaktian Pancasila'],
+    ['10-02', 'Hari Batik Nasional'],
+    ['10-05', 'Hari TNI'],
+    ['10-22', 'Hari Santri Nasional'],
+    ['10-28', 'Hari Sumpah Pemuda'],
+    ['11-10', 'Hari Pahlawan'],
+    ['11-12', 'Hari Kesehatan Nasional & Hari Ayah Nasional'],
+    ['11-25', 'Hari Guru Nasional'],
+    ['12-03', 'Hari Disabilitas Internasional'],
+    ['12-19', 'Hari Bela Negara'],
+    ['12-22', 'Hari Ibu'],
   ];
 
   // Semua keterangan untuk satu tanggal (tanpa deadline): [{ type, name, islam, approx }]
@@ -156,12 +196,24 @@
     if (h) for (const [m, d, name] of ISLAMIC_DAYS) {
       if (h.month === m && h.day === d && !list.some((e) => e.name.includes(name))) list.push({ type: 'islamic', name, islam: true, approx: true });
     }
+    for (const [day, name] of OBSERVANCES) if (day === md) list.push({ type: 'observance', name, islam: false, approx: false });
     return list;
+  }
+
+  // Semua tanggal penting dari `from` sampai `days` hari ke depan (dipakai AI balBul).
+  function upcoming(from, days) {
+    const out = [];
+    const start = new Date(from.getFullYear(), from.getMonth(), from.getDate(), 12);
+    for (let i = 0; i < days; i++) {
+      const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + i, 12);
+      for (const e of eventsFor(d)) out.push({ date: keyOf(d), ...e, official: hasHolidayData(d.getFullYear()) || e.type === 'observance' || e.type === 'islamic' });
+    }
+    return out;
   }
 
   const hasHolidayData = (year) => !!HOLIDAYS[year];
 
-  const api = { HOLIDAYS, hijriFor, eventsFor, hasHolidayData, keyOf, HIJRI_MONTHS };
+  const api = { HOLIDAYS, OBSERVANCES, hijriFor, eventsFor, upcoming, hasHolidayData, keyOf, HIJRI_MONTHS };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;
   else root.balbulCalendar = api;
 })(typeof window !== 'undefined' ? window : globalThis);

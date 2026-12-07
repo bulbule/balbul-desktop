@@ -1,5 +1,26 @@
 # Changelog
 
+## v1.0.24 — 7 Desember 2026
+
+- **To-Do dan Pengingat dibedakan jelas.** Daftar dibagi jadi To-Do dan Pengingat, dengan ikon garis (bukan emoji). To-Do punya kotak centang: diklik, judulnya dicoret lalu turun ke bagian "Sudah selesai". Pengingat tidak dicentang, pakai ikon lonceng dan tombol **Oke** kalau jamnya sudah lewat.
+- **Filter Semua / To-Do / Pengingat** di halaman Hari ini dan Semua tugas (pilihan terakhir diingat).
+- **Share ke Teman langsung ke daftar teman.** Setelah drag file ke robot dan klik Share ke Teman, halaman Teman langsung menampilkan daftar teman paling atas (disorot) dengan tombol "Kirim link". Judul & deskripsi halaman Teman dihapus, dan teks "null" yang nyasar di halaman itu sudah hilang.
+- **balBul naik ke Dashboard.** Gambar robot di bawah chat Tanya balBul diganti robot aslinya: saat Dashboard dibuka, balBul di desktop terbang ke situ, lalu bereaksi waktu kamu ngobrol (tanda tanya saat mengetik, mikir saat menunggu, mata ^ ^ saat menjawab, loncat senang saat berhasil bikin to-do/pengingat). Dashboard ditutup atau di-minimize → balBul terbang balik ke tempatnya. Ukurannya ikut pengaturan **Ukuran karakter** dan berubah langsung saat slider digeser; kolom chat di atasnya ikut naik-turun memberi ruang. Bisa dimatikan di Pengaturan → "balBul pindah ke Dashboard".
+- **balBul tidak terpotong lagi:** ada ruang aman di sekeliling robot, jadi cahaya, bayangan, badan condong ke kursor, dan animasi loncat tidak kepotong tepi jendela (di desktop maupun di Dashboard).
+- **Tanya balBul paham kalender Indonesia.** AI sekarang membaca daftar libur nasional, cuti bersama, hari besar Islam (dengan tanggal Hijriah), dan hari peringatan yang tidak libur (Hari Ibu, Hari Guru, Hari Santri, dll) untuk 13 bulan ke depan. Bisa disuruh bikin reminder H-1 semua hari besar sekaligus dalam satu folder, plus to-do feed ucapan (ide konten + teks ucapan) kalau diminta. Satu chat bisa membuat sampai 80 item.
+- **Tanya balBul bisa hapus & ubah:** "hapus yang tadi lalu bikin lagi", pindahkan ke folder, ganti jam/catatan. Program berisi 4 item atau lebih (diet, gym, belajar, minum air) otomatis dibuatkan folder; detail menu/gerakan masuk ke catatan, judul tetap singkat.
+- **Fix bikin folder proyek** yang gagal tanpa pesan (aturan keamanan database menolak folder baru dibaca balik). Kalau ada error, pesannya sekarang tampil.
+- Contoh/placeholder di app & web diganti yang umum.
+- **Kelola proyek langsung di Dashboard** (sama dengan web app): Edit (nama, ikon, deadline), Arsipkan/Aktifkan, Hapus (pemilik) atau Keluar (anggota), ajak teman, keluarkan anggota, dan tampilkan proyek yang diarsipkan.
+- **Chat grup proyek:** begitu teman diajak ke proyek, otomatis ada grup chat dengan nama proyek di Pesan Teman (desktop & web). Teman yang diajak dapat notifikasi (balon robot desktop + notifikasi HP) lewat pesan sambutan di grup. Nama pengirim tampil di tiap pesan grup.
+- **Rutinitas kesehatan lewat chat:** minum air (takaran gelas/liter, tiap jam di jam produktif), program diet, dan jadwal gym.
+- **Installer baru:** Bahasa Indonesia, halaman sapaan balBul, header bergambar balBul di langit malam, ikon installer balBul, halaman selesai dengan centang "Buka balBul sekarang", dan halaman hapus aplikasi yang senada.
+- Kalender popup: titik ungu untuk hari peringatan, ditambah awal Rajab, 10 malam terakhir Ramadhan, awal Dzulhijjah, dan Tarwiyah (perkiraan).
+
+## Web v1.6.0 — 7 Desember 2026
+
+- **Traktir balBul (donasi QRIS):** tombol di menu (Donate), footer, dan tombol melayang di pojok kiri bawah. Popup berisi QRIS, ucapan terima kasih, running text nama donatur, dan form unggah bukti transfer (nama, nominal & pesan opsional, bisa tampil sebagai "Hamba Allah"). Bukti disimpan privat di Supabase; nama tampil di running text setelah disetujui pemilik.
+
 ## v1.0.23 — 5 Desember 2026
 
 - **Sinkron Notion (2 arah):** di Pengaturan → Sinkron Notion, tempel token integrasi Notion dan link database. To-do & pengingat balBul masuk ke Notion, baris baru di Notion masuk ke balBul, dan centang/judul/tanggal/hapus ikut di kedua sisi (cek tiap 2 menit, dan beberapa detik setelah ada perubahan di balBul). Kolom "Selesai", "Deadline", dan "balBul ID" dibuat otomatis di database. Token disimpan terenkripsi di komputer. Tugas bersama teman tidak ikut.
