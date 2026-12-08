@@ -294,7 +294,28 @@ async function loadProjects() {
 let projectReloadTimer = null;
 function scheduleProjectReload() { clearTimeout(projectReloadTimer); projectReloadTimer = setTimeout(() => loadProjects().catch(console.error), 300); }
 function personLabel(id) { return id === cloudUser?.id ? 'Kamu' : (projectPeople[id]?.display_name || 'Teman'); }
-const PROJECT_PHOTO_MAX = 3 * 1024 * 1024; // 3 MB, sama dengan batas bucket
+const PROJECT_PHOTO_MAX = 12 * 1024 * 1024; // batas file yang boleh dipilih (sebelum dikompres)
+const PROJECT_PHOTO_SIZE = 512;             // foto disimpan 512x512, cukup untuk avatar folder & grup
+// Foto dikompres di aplikasi sebelum diunggah: dipotong jadi persegi (bagian tengah),
+// dikecilkan ke 512px, lalu disimpan sebagai WebP. Hasilnya biasanya di bawah 100 KB.
+async function compressProjectPhoto(file) {
+  try {
+    const bitmap = await createImageBitmap(file);
+    const side = Math.min(bitmap.width, bitmap.height);
+    const sx = (bitmap.width - side) / 2, sy = (bitmap.height - side) / 2;
+    const size = Math.min(PROJECT_PHOTO_SIZE, side);
+    const canvas = document.createElement('canvas');
+    canvas.width = size; canvas.height = size;
+    canvas.getContext('2d').drawImage(bitmap, sx, sy, side, side, 0, 0, size, size);
+    bitmap.close?.();
+    const toBlob = (type, q) => new Promise((res) => canvas.toBlob(res, type, q));
+    const blob = (await toBlob('image/webp', 0.82)) || (await toBlob('image/jpeg', 0.82));
+    if (!blob) return { blob: file, ext: (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'jpg' };
+    return { blob, ext: blob.type === 'image/webp' ? 'webp' : 'jpg' };
+  } catch (_) {
+    return { blob: file, ext: (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'jpg' };
+  }
+}
 // Avatar proyek: foto kalau ada, kalau tidak emoji-nya.
 function projectAvatar(p, cls = '') {
   const el = h('span', { class: `project-avatar${cls ? ' ' + cls : ''}` });
@@ -349,7 +370,7 @@ function projectForm(p) {
   const picker = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', class: 'project-photo-input', onchange: () => {
     const file = picker.files?.[0]; picker.value = '';
     if (!file) return;
-    if (file.size > PROJECT_PHOTO_MAX) { cloudNotice('Foto terlalu besar. Maksimal 3 MB.', true); return; }
+    if (file.size > PROJECT_PHOTO_MAX) { cloudNotice('Foto terlalu besar. Maksimal 12 MB.', true); return; }
     photoFile = file; photoCleared = false;
     if (photoUrl?.startsWith('blob:')) URL.revokeObjectURL(photoUrl);
     photoUrl = URL.createObjectURL(file); paintPhoto();
@@ -389,9 +410,10 @@ async function saveProjectPhoto(projectId, file, cleared) {
   try {
     let imageUrl = null;
     if (file) {
-      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'jpg';
+      const { blob, ext } = await compressProjectPhoto(file);
+      if (blob.size > 3 * 1024 * 1024) return { ok: false, message: 'Foto terlalu besar dan gagal dikompres. Coba foto lain.' };
       const path = `${projectId}/${Date.now()}.${ext}`;
-      const { error } = await cloud.storage.from('project-photos').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: true });
+      const { error } = await cloud.storage.from('project-photos').upload(path, blob, { contentType: blob.type || 'image/jpeg', upsert: true });
       if (error) return { ok: false, message: error.message };
       imageUrl = cloud.storage.from('project-photos').getPublicUrl(path).data.publicUrl;
     } else if (!cleared) return { ok: true };

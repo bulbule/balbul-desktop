@@ -432,7 +432,26 @@ document.querySelectorAll('.task-filter').forEach(b=>b.onclick=()=>{taskFilter=b
 $('#taskForm').addEventListener('submit',async e=>{e.preventDefault();const when=$('#taskDue').value,kind=$('#taskKind').value,stamp=when?new Date(when).toISOString():null,p={title:$('#taskTitle').value.trim(),description:$('#taskDescription').value.trim()||null,kind,repeat:kind==='reminder'?$('#taskRepeat').value:'none',due_at:kind==='task'?stamp:null,reminder_at:kind==='reminder'?stamp:null,priority:$('#taskPriority').value,updated_at:new Date().toISOString()};if(projectsSupported&&projects.length)p.project_id=$('#taskProject').value||null;if(kind==='reminder'&&!stamp){alert('Pilih tanggal dan waktu pengingat.');return;}$('#saveTask').disabled=true;let r=editingTaskId?await supabase.from('tasks').update(p).eq('id',editingTaskId):await supabase.from('tasks').insert({...p,owner_id:user.id,created_by:user.id,status:'pending',visibility:'personal'});$('#saveTask').disabled=false;if(r.error){alert(r.error.message);return;}$('#cancelTask').click();await loadHubTasks();});
 // Proyek (folder) — tugas milik sendiri + tugas teman di proyek yang dibagi.
 const projectById=id=>projects.find(p=>p.id===id);
-const PROJECT_PHOTO_MAX=3*1024*1024; // 3 MB, sama dengan batas bucket
+const PROJECT_PHOTO_MAX=12*1024*1024; // batas file yang boleh dipilih (sebelum dikompres)
+const PROJECT_PHOTO_SIZE=512;         // foto disimpan 512x512, cukup untuk avatar folder & grup
+// Foto dikompres di browser sebelum diunggah: dipotong persegi (bagian tengah), dikecilkan
+// ke 512px, lalu disimpan sebagai WebP. Hasilnya biasanya di bawah 100 KB.
+async function compressProjectPhoto(file){
+  const fallbackExt=()=>(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,4)||'jpg';
+  try{
+    const bitmap=await createImageBitmap(file);
+    const side=Math.min(bitmap.width,bitmap.height);
+    const sx=(bitmap.width-side)/2,sy=(bitmap.height-side)/2;
+    const size=Math.min(PROJECT_PHOTO_SIZE,side);
+    const canvas=document.createElement('canvas');canvas.width=size;canvas.height=size;
+    canvas.getContext('2d').drawImage(bitmap,sx,sy,side,side,0,0,size,size);
+    bitmap.close?.();
+    const toBlob=(type,q)=>new Promise(res=>canvas.toBlob(res,type,q));
+    const blob=(await toBlob('image/webp',0.82))||(await toBlob('image/jpeg',0.82));
+    if(!blob)return{blob:file,ext:fallbackExt()};
+    return{blob,ext:blob.type==='image/webp'?'webp':'jpg'};
+  }catch(_){return{blob:file,ext:fallbackExt()};}
+}
 // Avatar proyek: foto kalau ada, kalau tidak emoji-nya.
 function projectAvatarEl(p,cls=''){
   const el=document.createElement('span');el.className='project-avatar'+(cls?' '+cls:'');
@@ -454,9 +473,10 @@ async function saveProjectPhoto(projectId,file,cleared){
   try{
     let imageUrl=null;
     if(file){
-      const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,4)||'jpg';
+      const {blob,ext}=await compressProjectPhoto(file);
+      if(blob.size>3*1024*1024)return{ok:false,message:'Foto terlalu besar dan gagal dikompres. Coba foto lain.'};
       const path=projectId+'/'+Date.now()+'.'+ext;
-      const {error}=await supabase.storage.from('project-photos').upload(path,file,{contentType:file.type||'image/jpeg',upsert:true});
+      const {error}=await supabase.storage.from('project-photos').upload(path,blob,{contentType:blob.type||'image/jpeg',upsert:true});
       if(error)return{ok:false,message:error.message};
       imageUrl=supabase.storage.from('project-photos').getPublicUrl(path).data.publicUrl;
     }else if(!cleared)return{ok:true};
@@ -507,7 +527,7 @@ $('#profileSignOut')?.addEventListener('click',()=>$('#signOut')?.click());
 $('#projectPhotoInput')?.addEventListener('change',()=>{
   const input=$('#projectPhotoInput'),file=input.files?.[0];input.value='';
   if(!file)return;
-  if(file.size>PROJECT_PHOTO_MAX){alert('Foto terlalu besar. Maksimal 3 MB.');return;}
+  if(file.size>PROJECT_PHOTO_MAX){alert('Foto terlalu besar. Maksimal 12 MB.');return;}
   setProjectPhotoPreview(URL.createObjectURL(file),false);projectPhotoFile=file;
 });
 $('#cancelProject').onclick=()=>{$('#projectForm').reset();$('#projectForm').classList.add('hidden');editingProjectId=null;setProjectPhotoPreview(null,false);};
