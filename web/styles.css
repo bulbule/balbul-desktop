@@ -226,7 +226,7 @@
 .project-chip.archived{opacity:.6}
 .project-chip.add{border-style:dashed;color:#0b6c7a;background:transparent}
 .project-chip.ghosty{background:transparent;color:#6b7c93;font-weight:600}
-.project-form-row{display:grid;grid-template-columns:96px 1fr;gap:10px}
+.project-form-row{display:grid;grid-template-columns:auto 96px 1fr;gap:10px;align-items:end}
 .emoji-field select{font-size:18px}
 .project-head{display:flex;flex-direction:column;gap:12px;padding:16px 18px;margin:0 0 14px;border-radius:18px;background:linear-gradient(135deg,#0b1d3a,#123848);color:#e2eef2;border:1px solid rgba(53,224,255,.35);box-shadow:0 0 18px rgba(53,224,255,.12)}
 .project-head-top{display:flex;justify-content:space-between;gap:12px;align-items:flex-start;flex-wrap:wrap}
@@ -275,3 +275,32 @@
 /* chat grup proyek */
 .bubble .bubble-sender{display:block;margin-bottom:2px;font-size:11.5px;color:#0a8ea0}
 .list-row.is-group .avatar{background:#e6f9fc;color:inherit;font-size:17px}
+
+/* ---------- Pembatas tanggal di chat (Hari ini / Kemarin / tanggal) ---------- */
+.chat-day{display:flex;justify-content:center;margin:10px 0 6px}
+.chat-day span{padding:4px 12px;font-size:11.5px;font-weight:700;letter-spacing:.2px;color:#5c7781;background:#eef6f7;border:1px solid #dcebee;border-radius:999px}
+
+/* ---------- Foto proyek ---------- */
+.project-avatar{display:inline-grid;place-items:center;flex:none;width:22px;height:22px;font-size:14px;line-height:1;border-radius:7px;background-size:cover;background-position:center}
+.project-avatar.has-photo{background-color:#eef6f7;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08)}
+.project-avatar.tiny{width:20px;height:20px;border-radius:6px}
+.project-avatar.big{width:46px;height:46px;font-size:26px;border-radius:14px}
+.project-chip .project-avatar{margin-right:2px}
+.project-photo-btn{position:relative;width:46px;height:46px;flex:none;align-self:end;display:grid;place-items:center;padding:0;font-size:18px;cursor:pointer;background:#eef6f7 center/cover no-repeat;border:1px dashed #cfe3e7;border-radius:12px}
+.project-photo-btn:hover{border-color:#35e0ff}
+.project-photo-btn.has-photo{border-style:solid;border-color:#35e0ff}
+.project-photo-btn .photo-x{position:absolute;top:-7px;right:-7px;width:19px;height:19px;display:grid;place-items:center;font-style:normal;font-size:13px;line-height:1;color:#fff;background:#dc2626;border-radius:50%}
+.project-photo-input{display:none}
+.list-row .avatar.has-photo,#chatAvatar.has-photo{background-size:cover;background-position:center;color:transparent}
+
+/* ---------- Tampilan HP: Home & Keluar pindah ke Profil ---------- */
+.mobile-account{display:none}
+.mobile-account-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px;margin-top:10px}
+.mobile-account-actions .ghost{width:100%;height:44px;border-radius:999px;border:1px solid #d6e7ea;background:#fff;font:inherit;font-weight:600;color:#17333c;cursor:pointer}
+.mobile-account-actions #profileSignOut{color:#4b6670}
+@media(max-width:650px){
+  .topbar-actions{display:none}
+  .mobile-account{display:block}
+  .project-form-row{grid-template-columns:auto 1fr;grid-auto-rows:auto}
+  .project-form-row>label:last-child{grid-column:1 / -1}
+}

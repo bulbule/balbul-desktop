@@ -752,3 +752,40 @@ html.theme-dark .task-group.reminder .group-ic { color: #fcd34d; }
 .chat-peer { flex-wrap: wrap; }
 .chat-peer-sub { flex-basis: 100%; margin-left: 46px; margin-top: -6px; color: var(--muted); font-size: 12px; }
 .desktop-message .message-sender { display: block; margin-bottom: 2px; font-size: 11.5px; color: var(--accent-ink); }
+
+/* ---------- Pembatas tanggal di chat (Hari ini / Kemarin / tanggal) ---------- */
+.chat-day { display: flex; justify-content: center; margin: 10px 0 6px; }
+.chat-day span {
+  padding: 4px 12px; font-size: 11.5px; font-weight: 700; letter-spacing: .2px;
+  color: var(--muted); background: var(--panel-2); border: 1px solid var(--line);
+  border-radius: 999px;
+}
+html.theme-dark .chat-day span { background: var(--panel); }
+
+/* ---------- Foto proyek ---------- */
+.project-avatar {
+  display: inline-grid; place-items: center; flex: none;
+  width: 22px; height: 22px; font-size: 14px; line-height: 1;
+  border-radius: 7px; background-size: cover; background-position: center;
+}
+.project-avatar.has-photo { background-color: var(--panel-2); box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.project-avatar.tiny { width: 20px; height: 20px; border-radius: 6px; }
+.project-avatar.big { width: 46px; height: 46px; font-size: 26px; border-radius: 14px; }
+.project-chip .project-avatar { margin-right: 2px; }
+
+.project-photo-btn {
+  position: relative; width: 34px; height: 34px; flex: none; display: grid; place-items: center;
+  padding: 0; font: inherit; font-size: 15px; cursor: pointer;
+  background: var(--panel-2) center/cover no-repeat; border: 1px dashed var(--line); border-radius: 10px;
+}
+.project-photo-btn:hover { border-color: var(--accent); }
+.project-photo-btn.has-photo { border-style: solid; border-color: var(--accent); }
+.project-photo-btn .photo-x {
+  position: absolute; top: -6px; right: -6px; width: 17px; height: 17px;
+  display: grid; place-items: center; font-style: normal; font-size: 12px; line-height: 1;
+  color: #fff; background: #dc2626; border-radius: 50%;
+}
+.project-photo-input { display: none; }
+
+/* foto grup chat memakai foto proyek */
+.cloud-avatar.group-avatar.has-photo { background-size: cover; background-position: center; color: transparent; }
