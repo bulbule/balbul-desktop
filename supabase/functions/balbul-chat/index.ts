@@ -136,11 +136,14 @@ function calendarText(local: Date, days = 400): string {
 const DATE_WORDS = /(libur|hari besar|hari raya|tanggal merah|kalender|idul|lebaran|ramadhan|puasa|imlek|natal|nyepi|waisak|maulid|isra|tahun baru|hijriah|muharram|syawal|dzulhijjah|kemerdekaan|17 agustus|peringatan|hari (ibu|guru|santri|pahlawan|kartini|batik|anak|pers|buruh)|cuti|konten|feed|ucapan|tahun ini|setahun|bulan depan|minggu depan|kapan)/i;
 const TASK_WORDS = /(hapus|delete|buang|ubah|ganti|edit|pindah|geser|undur|majukan|ulang|rename|tadi|barusan|yang itu|itu semua|semuanya|daftar|list|lihat|cek|apa aja|apa saja|ada apa|sisa|selesai|folder|proyek|project)/i;
 const TASK_LIMIT_FULL = 60;
+// Pesan yang kelihatan minta bikin/ubah jadwal perlu aturan lengkap; obrolan biasa tidak.
+const MAKE_WORDS = /(bikin|buat|buatin|tambah|tambahin|catat|ingetin|ingatkan|jangan lupa|remind|reminder|pengingat|to-?do|tugas|jadwal|agenda|deadline|program|rutin|setiap|tiap|besok|lusa|nanti|jam \d|pukul \d|sholat|salat|gym|diet|minum air|belajar|folder|proyek|project)/i;
 
 function needsContext(message: string, history: ChatMessage[]) {
   // pesan terakhir user + 2 pesan sebelumnya (untuk "yang tadi", "hapus itu")
   const recent = [message, ...history.slice(-2).map((m) => m.content ?? "")].join("\n");
-  return { calendar: DATE_WORDS.test(recent), tasks: TASK_WORDS.test(recent) };
+  const calendar = DATE_WORDS.test(recent), tasks = TASK_WORDS.test(recent);
+  return { calendar, tasks, rules: calendar || tasks || MAKE_WORDS.test(recent) };
 }
 
 function approxTokens(messages: ChatMessage[]): number {
@@ -148,8 +151,8 @@ function approxTokens(messages: ChatMessage[]): number {
 }
 
 // ---------- prompt & tool ----------
-function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[], calendar: string, taskList: string): string {
-  return [
+function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[], calendar: string, taskList: string, full = true): string {
+  const core = [
     "Kamu adalah BalBul, robot pixel art kecil yang tinggal di desktop pengguna dan jadi teman yang ramah.",
     "Bicara santai dan personal dalam Bahasa Indonesia (pakai 'aku' dan 'kamu'), singkat, jelas, dan praktis, kecuali pengguna meminta bahasa lain.",
     "Jangan pakai format markdown (tanpa **, __, #, atau tabel). Tulis teks biasa; emoji boleh secukupnya. Untuk daftar pakai baris baru dengan tanda '-'.",
@@ -168,6 +171,19 @@ function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[],
     "- Kalau pengguna mau menambah ke proyek yang sudah ada, pakai nama persis dari daftar proyek di bawah. Kalau tidak menyebut proyek, jangan isi field project.",
     "- Boleh membuat proyek kosong (items kosong) kalau pengguna hanya minta dibuatkan foldernya.",
     `Proyek pengguna saat ini: ${projectNames.length ? projectNames.join(", ") : "(belum ada)"}.`,
+  ];
+  const tail = [
+    "MENGUBAH & MENGHAPUS: kamu BISA menghapus to-do/pengingat/folder (tool delete_items) dan mengubahnya (tool update_items: judul, catatan, waktu, ulang, pindah folder). Pakai id dari DAFTAR TUGAS PENGGUNA di bawah. 'Hapus itu semua'/'yang tadi' = item yang dibuat di chat sebelumnya (lihat jam dibuat yang sama). Untuk 'hapus lalu bikin lagi', panggil delete_items DAN create_items di jawaban yang sama. Jangan menghapus item yang tidak dimaksud; kalau ragu mana yang dimaksud, tanya dulu.",
+    "Kamu TIDAK BISA mengajak teman ke proyek atau mengirim pesan ke teman. Untuk mengajak teman, arahkan ke web app balBul > Reminder > pilih proyek > Ajak teman.",
+    "Jangan pernah mengaku sudah membuat, mengubah, atau menghapus sesuatu kecuali hasil tool menyatakan berhasil.",
+    "",
+    "DAFTAR TUGAS PENGGUNA (id | jenis | status | waktu | folder | judul | dibuat), terbaru dulu:",
+    taskList || "(kosong)",
+  ];
+  // Aturan panjang (kalender, hari besar, kesehatan, folder otomatis) hanya dikirim kalau
+  // pesannya memang butuh, supaya pemakaian token per chat jauh lebih kecil.
+  if (!full) return [...core, ...tail].join("\n");
+  const rules = [
     "",
     "KALENDER INDONESIA (sumber utama kamu untuk tanggal hari besar; jangan mengarang tanggal lain). Libur nasional & cuti bersama sesuai SKB 3 Menteri. Hari besar Islam non-libur dihitung dari kalender Hijriah Indonesia (perkiraan, bisa geser 1 hari menunggu sidang isbat). Hari peringatan tidak libur tapi penting untuk konten & pekerjaan:",
     calendar,
@@ -187,14 +203,8 @@ function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[],
     "",
     "JUDUL & CATATAN: title singkat dan jelas (maks ~40 karakter, mis. 'Sarapan', 'Latihan dada & trisep', '💧 Minum 1 gelas'). Detail panjang (menu & porsi, daftar gerakan + set x repetisi, langkah, teks ucapan) WAJIB ditaruh di description, bukan di title.",
     "FOLDER OTOMATIS: kalau pengguna minta program/rutinitas/jadwal yang menghasilkan 4 item atau lebih yang saling terkait (program diet, jadwal gym, jadwal belajar, minum air, persiapan acara, hari besar), SELALU masukkan ke satu folder lewat field project dengan nama jelas (mis. 'Program Diet', 'Jadwal Gym', 'Minum Air') dan emoji yang cocok, walaupun pengguna tidak menyebut kata folder. Jadwal yang menunya/latihannya beda tiap hari: buat reminder terpisah per hari (repeat none) supaya catatannya beda; kalau isinya sama tiap minggu, pakai repeat weekly.",
-    "",
-    "MENGUBAH & MENGHAPUS: kamu BISA menghapus to-do/pengingat/folder (tool delete_items) dan mengubahnya (tool update_items: judul, catatan, waktu, ulang, pindah folder). Pakai id dari DAFTAR TUGAS PENGGUNA di bawah. 'Hapus itu semua'/'yang tadi' = item yang dibuat di chat sebelumnya (lihat jam dibuat yang sama). Untuk 'hapus lalu bikin lagi', panggil delete_items DAN create_items di jawaban yang sama. Jangan menghapus item yang tidak dimaksud; kalau ragu mana yang dimaksud, tanya dulu.",
-    "Kamu TIDAK BISA mengajak teman ke proyek atau mengirim pesan ke teman. Untuk mengajak teman, arahkan ke web app balBul > Reminder > pilih proyek > Ajak teman.",
-    "Jangan pernah mengaku sudah membuat, mengubah, atau menghapus sesuatu kecuali hasil tool menyatakan berhasil.",
-    "",
-    "DAFTAR TUGAS PENGGUNA (id | jenis | status | waktu | folder | judul | dibuat), terbaru dulu:",
-    taskList || "(kosong)",
-  ].join("\n");
+  ];
+  return [...core, ...rules, "", ...tail].join("\n");
 }
 
 const TOOLS = [{
@@ -288,7 +298,23 @@ function sameName(a: string, b: string): boolean {
   return n(a) === n(b);
 }
 
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+// Groq membatasi jumlah permintaan & token per menit. Kalau kena 429, tunggu sebentar
+// (pakai header retry-after kalau ada) lalu coba lagi, maksimal 2 kali.
 async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none") {
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await groqOnce(apiKey, messages, toolChoice);
+    } catch (error) {
+      const retryAfterMs = (error as { retryAfterMs?: number })?.retryAfterMs;
+      if (retryAfterMs === undefined || attempt >= 2) throw error;
+      await sleep(retryAfterMs);
+    }
+  }
+}
+
+async function groqOnce(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none") {
   const response = await fetch(GROQ_URL, {
     method: "POST",
     headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -303,6 +329,12 @@ async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" 
   });
   if (!response.ok) {
     console.error("groq_error", response.status);
+    if (response.status === 429) {
+      const header = Number(response.headers.get("retry-after"));
+      const err = new Error("groq_rate_limited") as Error & { retryAfterMs: number };
+      err.retryAfterMs = Number.isFinite(header) && header > 0 ? Math.min(header * 1000, 6_000) : 1_500;
+      throw err;
+    }
     throw new Error(response.status === 413 ? "groq_too_large" : "groq_failed");
   }
   const result = await response.json();
@@ -463,6 +495,7 @@ Deno.serve(async (req: Request) => {
         fmtLocal(localNow(offset)), tzName, projectNames,
         calDays > 0 ? calendarText(localNow(offset), calDays) : "(tidak dikirim; tanya ulang kalau butuh tanggal hari besar)",
         taskCount > 0 ? taskLines.slice(0, taskCount).join("\n") + (taskLines.length > taskCount ? `\n(...${taskLines.length - taskCount} item lebih lama tidak ditampilkan)` : "") : (taskLines.length ? NO_TASKS : ""),
+        need.rules,
       ),
     },
     ...hist,
@@ -653,7 +686,11 @@ Deno.serve(async (req: Request) => {
     }
     return json({ reply, created: allCreated, changed, project: projectsOut[0] ?? null, projects: projectsOut });
   } catch (error) {
-    console.error("chat_failed", error instanceof Error ? error.message : "unknown");
+    const reason = error instanceof Error ? error.message : "unknown";
+    console.error("chat_failed", reason);
+    if (reason === "groq_rate_limited") {
+      return json({ error: "BalBul lagi kebanjiran pesan. Tunggu beberapa detik, lalu kirim lagi ya." }, 429);
+    }
     return json({ error: "Chat service is temporarily unavailable" }, 502);
   }
 });
