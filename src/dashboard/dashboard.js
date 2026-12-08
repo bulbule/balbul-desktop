@@ -294,15 +294,36 @@ async function loadProjects() {
 let projectReloadTimer = null;
 function scheduleProjectReload() { clearTimeout(projectReloadTimer); projectReloadTimer = setTimeout(() => loadProjects().catch(console.error), 300); }
 function personLabel(id) { return id === cloudUser?.id ? 'Kamu' : (projectPeople[id]?.display_name || 'Teman'); }
+const PROJECT_PHOTO_MAX = 3 * 1024 * 1024; // 3 MB, sama dengan batas bucket
+// Avatar proyek: foto kalau ada, kalau tidak emoji-nya.
+function projectAvatar(p, cls = '') {
+  const el = h('span', { class: `project-avatar${cls ? ' ' + cls : ''}` });
+  if (p?.image_url) { el.classList.add('has-photo'); el.style.backgroundImage = `url("${p.image_url}")`; }
+  else el.textContent = p?.emoji || '📁';
+  return el;
+}
+function projectForConversation(conv) {
+  return conv?.project_id ? (allProjects.find((x) => x.id === conv.project_id) || projects.find((x) => x.id === conv.project_id) || null) : null;
+}
+// Foto grup chat = foto proyeknya; kalau belum ada foto, pakai emoji proyek.
+function groupAvatar(conv) {
+  const project = projectForConversation(conv);
+  if (project?.image_url) {
+    const el = h('span', { class: 'cloud-avatar group-avatar has-photo' });
+    el.style.backgroundImage = `url("${project.image_url}")`;
+    return el;
+  }
+  return h('span', { class: 'cloud-avatar group-avatar' }, project?.emoji || groupEmoji(conv));
+}
 function projectBar() {
-  const chip = (key, label, sub, extra = '') => h('button', { type: 'button', class: `project-chip${activeProject === key ? ' active' : ''}${extra}`, onclick: () => { activeProject = key; sfx('select'); render(); } },
-    h('span', {}, label), sub ? h('small', {}, sub) : null);
+  const chip = (key, label, sub, extra = '', project = null) => h('button', { type: 'button', class: `project-chip${activeProject === key ? ' active' : ''}${extra}`, onclick: () => { activeProject = key; sfx('select'); render(); } },
+    project ? projectAvatar(project, 'tiny') : null, h('span', {}, label), sub ? h('small', {}, sub) : null);
   const items = [chip('all', 'Semua'), chip('none', 'Umum')];
   for (const p of projects) {
     const st = projectStats(p.id);
     const late = p.deadline && Date.parse(p.deadline) < Date.now() && st.done < st.total;
     const soon = p.deadline && !late && Date.parse(p.deadline) - Date.now() < 3 * 86400000;
-    items.push(chip(p.id, `${p.emoji} ${p.title}`, st.total ? `${st.done}/${st.total}` : '', (p.archived ? ' archived' : '') + (late ? ' late' : soon ? ' soon' : '')));
+    items.push(chip(p.id, p.image_url ? p.title : `${p.emoji} ${p.title}`, st.total ? `${st.done}/${st.total}` : '', (p.archived ? ' archived' : '') + (late ? ' late' : soon ? ' soon' : ''), p.image_url ? p : null));
   }
   const archivedCount = allProjects.filter((p) => p.archived).length;
   if (archivedCount) items.push(h('button', { type: 'button', class: 'project-chip ghosty', onclick: () => { showArchivedProjects = !showArchivedProjects; loadProjects().then(render).catch(console.error); } },
@@ -316,6 +337,24 @@ const PROJECT_EMOJIS = ['📁', '🎉', '🎬', '🎨', '📢', '🕋', '🏫', 
 function toLocalValue(iso) { return iso ? toLocalInput(iso) : ''; }
 function projectForm(p) {
   const input = h('input', { type: 'text', maxlength: '120', placeholder: 'Nama folder, mis. Program Gym', class: 'project-input' });
+  // Foto proyek (opsional). Foto yang sama dipakai jadi foto grup chat proyek.
+  let photoFile = null, photoUrl = p?.image_url || null, photoCleared = false;
+  const photoBtn = h('button', { type: 'button', class: 'project-photo-btn', title: 'Foto proyek (opsional)', onclick: () => picker.click() });
+  const paintPhoto = () => {
+    photoBtn.replaceChildren();
+    photoBtn.classList.toggle('has-photo', !!photoUrl);
+    if (photoUrl) { photoBtn.style.backgroundImage = `url("${photoUrl}")`; photoBtn.append(h('i', { class: 'photo-x', title: 'Hapus foto', onclick: (e) => { e.stopPropagation(); photoFile = null; photoUrl = null; photoCleared = true; paintPhoto(); } }, '×')); }
+    else { photoBtn.style.backgroundImage = ''; photoBtn.append(h('span', {}, '📷')); }
+  };
+  const picker = h('input', { type: 'file', accept: 'image/png,image/jpeg,image/webp,image/gif', class: 'project-photo-input', onchange: () => {
+    const file = picker.files?.[0]; picker.value = '';
+    if (!file) return;
+    if (file.size > PROJECT_PHOTO_MAX) { cloudNotice('Foto terlalu besar. Maksimal 3 MB.', true); return; }
+    photoFile = file; photoCleared = false;
+    if (photoUrl?.startsWith('blob:')) URL.revokeObjectURL(photoUrl);
+    photoUrl = URL.createObjectURL(file); paintPhoto();
+  } });
+  paintPhoto();
   input.value = p?.title || '';
   const emoji = h('select', { class: 'project-input project-emoji-select', title: 'Ikon' }, PROJECT_EMOJIS.map((e) => h('option', { value: e, selected: (p?.emoji || '📁') === e }, e)));
   if (p?.emoji && !PROJECT_EMOJIS.includes(p.emoji)) emoji.prepend(h('option', { value: p.emoji, selected: true }, p.emoji));
@@ -331,13 +370,35 @@ function projectForm(p) {
       : await cloud.from('projects').insert({ ...row, owner_id: cloudUser.id }).select().single();
     if (btn) btn.disabled = false;
     if (error) { cloudNotice(`Folder gagal disimpan: ${error.message}`, true); return; }
+    if (photoFile || photoCleared) {
+      if (btn) btn.disabled = true;
+      const photo = await saveProjectPhoto(data.id, photoFile, photoCleared);
+      if (btn) btn.disabled = false;
+      if (!photo.ok) cloudNotice(`Folder tersimpan, tapi fotonya gagal: ${photo.message}`, true);
+    }
     projectFormOpen = false; editingProjectId = null; activeProject = data.id; sfx('success'); await loadProjects(); render();
   };
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); save(); } if (e.key === 'Escape') close(); });
   setTimeout(() => input.focus(), 30);
-  return h('span', { class: 'project-new' }, emoji, input, date,
+  return h('span', { class: 'project-new' }, photoBtn, picker, emoji, input, date,
     h('button', { type: 'button', class: 'soft-btn', onclick: save }, p ? 'Simpan' : 'Buat'),
     h('button', { type: 'button', class: 'icon-btn', onclick: close }, 'Batal'));
+}
+// Unggah/hapus foto proyek di bucket publik 'project-photos' (nama file: <id proyek>/<waktu>.<ext>).
+async function saveProjectPhoto(projectId, file, cleared) {
+  try {
+    let imageUrl = null;
+    if (file) {
+      const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 4) || 'jpg';
+      const path = `${projectId}/${Date.now()}.${ext}`;
+      const { error } = await cloud.storage.from('project-photos').upload(path, file, { contentType: file.type || 'image/jpeg', upsert: true });
+      if (error) return { ok: false, message: error.message };
+      imageUrl = cloud.storage.from('project-photos').getPublicUrl(path).data.publicUrl;
+    } else if (!cleared) return { ok: true };
+    const { error } = await cloud.from('projects').update({ image_url: imageUrl, updated_at: new Date().toISOString() }).eq('id', projectId);
+    if (error) return { ok: false, message: error.message };
+    return { ok: true };
+  } catch (err) { return { ok: false, message: err?.message || 'Gagal menyimpan foto.' }; }
 }
 async function projectAction(fn, okMsg) {
   const { error } = await fn();
@@ -383,7 +444,7 @@ function projectHeader(p) {
   }
   return h('section', { class: 'project-head' },
     h('div', { class: 'project-head-top' },
-      h('span', { class: 'project-emoji' }, p.emoji),
+      projectAvatar(p, 'big'),
       h('div', { class: 'project-head-title' }, h('h3', {}, p.title + (p.archived ? ' (arsip)' : '')), h('small', {}, projectDeadlineText(p.deadline))),
       actions),
     h('div', { class: 'project-progress' }, h('div', { class: 'project-progress-bar' }, fill),
@@ -1154,7 +1215,7 @@ function chatListNodes(){
     const person=conv.other[0];
     const group=conv.kind==='group';
     return h('button',{class:'chat-conversation'+(group?' is-group':'')+(activeConversation?.id===conv.id?' selected':'')+(unreadChats[conv.id]?' has-unread':''),type:'button',onclick:()=>openCloudConversation(conv)},
-      group?h('span',{class:'cloud-avatar group-avatar'},groupEmoji(conv)):h('span',{class:'cloud-avatar','data-color':person?.color},(person?.display_name||'B').slice(0,1).toUpperCase()),
+      group?groupAvatar(conv):h('span',{class:'cloud-avatar','data-color':person?.color},(person?.display_name||'B').slice(0,1).toUpperCase()),
       h('span',{},h('strong',{},conversationName(conv)),h('small',{},group?`Grup proyek · ${conv.other.length+1} anggota`:'Chat pribadi')),
       unreadChats[conv.id]?h('i',{class:'unread-dot','aria-label':'Pesan belum dibaca'}):null);
   }):[h('div',{class:'cloud-empty'},'Belum ada percakapan. Tambahkan teman dulu.')];
@@ -1172,7 +1233,7 @@ function renderChatView(){
   const list=chatListNodes();
   const pane=h('section',{class:'chat-pane'});
   if(!activeConversation)pane.append(h('div',{class:'cloud-empty chat-placeholder'},'Pilih teman untuk mulai ngobrol.'));
-  else pane.append(h('div',{class:'chat-pane-head'},h('div',{class:'chat-peer'},activeConversation.kind==='group'?h('span',{class:'cloud-avatar group-avatar'},groupEmoji(activeConversation)):h('span',{class:'cloud-avatar','data-color':activeConversation.other[0]?.color},(activeConversation.other[0]?.display_name||'B').slice(0,1).toUpperCase()),h('strong',{},conversationName(activeConversation)),activeConversation.kind==='group'?h('small',{class:'chat-peer-sub'},[cloudProfile?.display_name||'Kamu',...activeConversation.other.map(p=>p.display_name||'Teman')].join(', ')):null),activeConversation.kind==='group'?null:h('button',{class:'chat-leave-btn',type:'button',onclick:leaveDesktopConversation},'Hapus chat')),
+  else pane.append(h('div',{class:'chat-pane-head'},h('div',{class:'chat-peer'},activeConversation.kind==='group'?groupAvatar(activeConversation):h('span',{class:'cloud-avatar','data-color':activeConversation.other[0]?.color},(activeConversation.other[0]?.display_name||'B').slice(0,1).toUpperCase()),h('strong',{},conversationName(activeConversation)),activeConversation.kind==='group'?h('small',{class:'chat-peer-sub'},[cloudProfile?.display_name||'Kamu',...activeConversation.other.map(p=>p.display_name||'Teman')].join(', ')):null),activeConversation.kind==='group'?null:h('button',{class:'chat-leave-btn',type:'button',onclick:leaveDesktopConversation},'Hapus chat')),
     h('div',{id:'desktop-messages',class:'desktop-messages'}),
     h('form',{class:'desktop-message-form',onsubmit:sendDesktopMessage},
       h('input',{id:'desktop-message-input',maxlength:'4000',placeholder:'Tulis pesan...',autocomplete:'off'}),
@@ -1339,9 +1400,40 @@ async function loadCloudMessages(id){
   conversationMembers=members||[];
   const peers=conversationMembers.filter(m=>m.user_id!==cloudUser.id);
   activeConversation.peerReadAt=peers.length&&peers.every(m=>m.last_read_at)?peers.map(m=>m.last_read_at).sort()[0]:null;
-  const have=[...box.children].map(x=>x.dataset.messageId),want=(data||[]).map(m=>m.id);
+  const have=[...box.querySelectorAll('.desktop-message')].map(x=>x.dataset.messageId),want=(data||[]).map(m=>m.id);
   if(have.length===want.length&&have.every((v,i)=>v===want[i])){renderDesktopReadStatuses();markDesktopConversationRead(id);return;}
-  box.replaceChildren(...(data||[]).map(messageElement));box.scrollTop=box.scrollHeight;renderDesktopReadStatuses();markDesktopConversationRead(id);
+  box.replaceChildren(...messageNodes(data||[]));box.scrollTop=box.scrollHeight;renderDesktopReadStatuses();markDesktopConversationRead(id);
+}
+// Pembatas tanggal di chat: "Hari ini", "Kemarin", lalu "Senin, 8 Desember 2026".
+function chatDayKey(iso){const d=new Date(iso);return Number.isNaN(d.getTime())?'':`${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;}
+function chatDayLabel(iso){
+  const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';
+  const midnight=(x)=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const diff=Math.round((midnight(new Date())-midnight(d))/86400000);
+  if(diff===0)return 'Hari ini';
+  if(diff===1)return 'Kemarin';
+  return d.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+function chatDaySeparator(iso){return h('div',{class:'chat-day','data-day':chatDayKey(iso)},h('span',{},chatDayLabel(iso)));}
+// Sisipkan pembatas sebelum pesan baru kalau harinya berbeda dari pesan terakhir.
+function ensureChatDay(box,iso){
+  if(!box||!iso)return;
+  const key=chatDayKey(iso);if(!key)return;
+  const msgs=box.querySelectorAll('.desktop-message');
+  const last=msgs[msgs.length-1];
+  if(last&&chatDayKey(last.dataset.createdAt)===key)return;
+  if(!last&&box.querySelector(`.chat-day[data-day="${key}"]`))return;
+  box.append(chatDaySeparator(iso));
+}
+// Daftar pesan + pembatas tanggal di antara hari yang berbeda.
+function messageNodes(list){
+  const out=[];let day='';
+  for(const m of list){
+    const key=chatDayKey(m.created_at);
+    if(key&&key!==day){day=key;out.push(chatDaySeparator(m.created_at));}
+    out.push(messageElement(m));
+  }
+  return out;
 }
 function messageElement(message){
   const el=h('div',{class:'desktop-message'+(message.sender_id===cloudUser.id?' mine':'')});
@@ -1391,13 +1483,13 @@ function appendCloudMessage(message){
     const pending=[...box.querySelectorAll('[data-send-state="sending"]')].find(el=>el.dataset.rawBody===message.body);
     if(pending){pending.dataset.messageId=message.id;pending.dataset.createdAt=message.created_at;const time=pending.querySelector('time');if(time)time.textContent=new Date(message.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});setMessageSendState(pending,'sent');renderDesktopReadStatuses();return;}
   }
-  box.append(messageElement(message));box.scrollTop=box.scrollHeight;
+  ensureChatDay(box,message.created_at);box.append(messageElement(message));box.scrollTop=box.scrollHeight;
 }
 async function sendDesktopMessage(e){
   e.preventDefault();const input=$('#desktop-message-input');const body=input?.value.trim();if(!body||!activeConversation||!cloudUser)return;
   const conversationId=activeConversation.id;
   const box=$('#desktop-messages');const tempId='pending-'+Date.now()+'-'+Math.random().toString(36).slice(2);
-  const el=h('div',{class:'desktop-message mine', 'data-message-id':tempId});el.dataset.rawBody=body;el.dataset.createdAt=new Date().toISOString();el.append(chatBodyElement(body),h('time',{},new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})));
+  const el=h('div',{class:'desktop-message mine', 'data-message-id':tempId});el.dataset.rawBody=body;el.dataset.createdAt=new Date().toISOString();ensureChatDay(box,el.dataset.createdAt);el.append(chatBodyElement(body),h('time',{},new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})));
   box?.append(el);if(box)box.scrollTop=box.scrollHeight;
   input.value='';delete chatDrafts[conversationId];input.focus();setMessageSendState(el,'sending');
   const submit=e.submitter; if(submit)submit.disabled=true;

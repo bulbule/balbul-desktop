@@ -1,5 +1,12 @@
 # Changelog
 
+## v1.0.25 — 8 Desember 2026
+
+- **Pembatas tanggal di chat** (desktop & web), seperti WhatsApp: "Hari ini", "Kemarin", lalu "Senin, 8 Desember 2026" untuk yang lebih lama.
+- **Foto proyek.** Di form proyek ada tombol foto (maks 3 MB). Fotonya tampil di chip folder dan kartu proyek, dan **otomatis jadi foto grup chat proyek** di daftar Pesan maupun di kepala percakapan. Tanpa foto, tetap memakai emoji seperti sebelumnya. Sama persis di desktop dan web.
+- **Web di HP:** tombol **Home** dan **Keluar** dipindah dari header ke halaman **Profil**, supaya header tidak sesak. Di layar lebar tetap di header seperti biasa.
+- Ikut terbawa: `balbul-chat` v8 (chat tidak lagi gagal saat jumlah tugas makin banyak) dan installer uji sekarang bernomor `-test.N` supaya auto-update tidak nyangkut di versi yang sama.
+
 ## v1.0.24 — 7 Desember 2026
 
 - **To-Do dan Pengingat dibedakan jelas.** Daftar dibagi jadi To-Do dan Pengingat, dengan ikon garis (bukan emoji). To-Do punya kotak centang: diklik, judulnya dicoret lalu turun ke bagian "Sudah selesai". Pengingat tidak dicentang, pakai ikon lonceng dan tombol **Oke** kalau jamnya sudah lewat.

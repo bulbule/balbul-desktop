@@ -243,7 +243,7 @@ async function loadConversations(){
 }
 function groupEmoji(c){const m=String(c?.title||'').match(/^(\p{Extended_Pictographic}\uFE0F?)/u);return m?m[1]:'👥';}
 function convName(c){if(c?.kind==='group')return String(c.title||'Grup proyek').replace(/^\p{Extended_Pictographic}\uFE0F?\s*/u,'')||'Grup proyek';return c?.other?.[0]?.display_name||'Percakapan';}
-function renderConversations(){const list=$('#conversationList');list.replaceChildren();if(!conversations.length){const p=document.createElement('p');p.className='muted';p.textContent='Belum ada percakapan. Tambah teman dulu, yuk.';list.append(p);return;}for(const c of conversations){const p=c.kind==='group'?null:c.other[0];const row=document.createElement('div');row.className='list-row'+(c.kind==='group'?' is-group':'')+(activeConversation?.id===c.id?' selected':'')+(unreadChats[c.id]?' has-unread':'');row.innerHTML='<div class="avatar"></div><div class="details"><strong></strong><small>'+(c.kind==='group'?'Grup proyek · '+(c.other.length+1)+' anggota':'Mulai ngobrol')+'</small></div>'+(unreadChats[c.id]?'<i class="unread-dot" aria-label="Pesan belum dibaca"></i>':'');row.querySelector('.avatar').textContent=c.kind==='group'?groupEmoji(c):(p?.display_name||'b')[0].toUpperCase();row.querySelector('.avatar').dataset.color=p?.color||'';row.querySelector('strong').textContent=convName(c);row.onclick=()=>openConversation(c);list.append(row);}}
+function renderConversations(){const list=$('#conversationList');list.replaceChildren();if(!conversations.length){const p=document.createElement('p');p.className='muted';p.textContent='Belum ada percakapan. Tambah teman dulu, yuk.';list.append(p);return;}for(const c of conversations){const p=c.kind==='group'?null:c.other[0];const row=document.createElement('div');row.className='list-row'+(c.kind==='group'?' is-group':'')+(activeConversation?.id===c.id?' selected':'')+(unreadChats[c.id]?' has-unread':'');row.innerHTML='<div class="avatar"></div><div class="details"><strong></strong><small>'+(c.kind==='group'?'Grup proyek · '+(c.other.length+1)+' anggota':'Mulai ngobrol')+'</small></div>'+(unreadChats[c.id]?'<i class="unread-dot" aria-label="Pesan belum dibaca"></i>':'');const av=row.querySelector('.avatar');if(c.kind==='group')paintGroupAvatar(av,c);else{av.textContent=(p?.display_name||'b')[0].toUpperCase();av.dataset.color=p?.color||'';}row.querySelector('strong').textContent=convName(c);row.onclick=()=>openConversation(c);list.append(row);}}
 async function openDirect(p,button){
   if(openingDirectIds.has(p.id))return;
   openingDirectIds.add(p.id);
@@ -261,7 +261,7 @@ async function openDirect(p,button){
 async function openConversation(c){
   activeConversation=c;setUnread(c.id,false);openChatRoomUi();
   $('#emptyChat').classList.add('hidden');$('#activeChat').classList.remove('hidden');
-  const p=c.kind==='group'?null:c.other[0];$('#chatTitle').textContent=convName(c);$('#chatStatus').textContent=c.kind==='group'?['Kamu',...c.other.map(x=>x.display_name||'Teman')].join(', '):'Percakapan balBul';$('#chatAvatar').textContent=c.kind==='group'?groupEmoji(c):(p?.display_name||'b')[0].toUpperCase();$('#chatAvatar').dataset.color=p?.color||'#35e0ff';
+  const p=c.kind==='group'?null:c.other[0];$('#chatTitle').textContent=convName(c);$('#chatStatus').textContent=c.kind==='group'?['Kamu',...c.other.map(x=>x.display_name||'Teman')].join(', '):'Percakapan balBul';if(c.kind==='group')paintGroupAvatar($('#chatAvatar'),c);else{$('#chatAvatar').classList.remove('has-photo');$('#chatAvatar').style.backgroundImage='';$('#chatAvatar').textContent=(p?.display_name||'b')[0].toUpperCase();}if(c.kind!=='group')$('#chatAvatar').dataset.color=p?.color||'#35e0ff';
   let leave=$('#leaveChat');if(leave)leave.classList.toggle('hidden',c.kind==='group');if(!leave&&c.kind!=='group'){leave=document.createElement('button');leave.id='leaveChat';leave.className='chat-leave-btn';leave.type='button';leave.textContent='Hapus chat';$('#activeChat .room-head').append(leave);leave.onclick=leaveCurrentConversation;}
   renderConversations();
   if(messageChannel){await supabase.removeChannel(messageChannel);messageChannel=null;}
@@ -295,6 +295,26 @@ async function loadMessages(id){
   const {data,error}=await supabase.from('messages').select('*').eq('conversation_id',id).order('created_at',{ascending:true}).limit(150);
   if(error)return alert(error.message);
   $('#messages').replaceChildren();(data||[]).forEach(appendMessage);renderAllReadStatuses();$('#messages').scrollTop=$('#messages').scrollHeight;
+}
+// Pembatas tanggal di chat: "Hari ini", "Kemarin", lalu "Senin, 8 Desember 2026".
+function chatDayKey(iso){const d=new Date(iso);return Number.isNaN(d.getTime())?'':d.getFullYear()+'-'+d.getMonth()+'-'+d.getDate();}
+function chatDayLabel(iso){
+  const d=new Date(iso);if(Number.isNaN(d.getTime()))return '';
+  const midnight=x=>new Date(x.getFullYear(),x.getMonth(),x.getDate()).getTime();
+  const diff=Math.round((midnight(new Date())-midnight(d))/86400000);
+  if(diff===0)return 'Hari ini';
+  if(diff===1)return 'Kemarin';
+  return d.toLocaleDateString('id-ID',{weekday:'long',day:'numeric',month:'long',year:'numeric'});
+}
+function ensureChatDay(iso){
+  const box=$('#messages');if(!box||!iso)return;
+  const key=chatDayKey(iso);if(!key)return;
+  const bubbles=box.querySelectorAll('.bubble');
+  const last=bubbles[bubbles.length-1];
+  if(last&&chatDayKey(last.dataset.createdAt)===key)return;
+  if(!last&&box.querySelector('.chat-day[data-day="'+key+'"]'))return;
+  const sep=document.createElement('div');sep.className='chat-day';sep.dataset.day=key;
+  const span=document.createElement('span');span.textContent=chatDayLabel(iso);sep.append(span);box.append(sep);
 }
 function getPeerReadAt(){const peers=conversationMembers.filter(m=>m.user_id!==user?.id);if(!peers.length||peers.some(m=>!m.last_read_at))return null;return peers.map(m=>m.last_read_at).sort()[0]||null;}
 function setMessageStatus(el,status){
@@ -349,6 +369,7 @@ function renderAllReadStatuses(){
       card.append(heading,scan,name,size,qr,link,expires);body.append(card);
     }else body=renderChatBody(m.body);
     el.append(body);
+  ensureChatDay(m.created_at);
   $('#messages').append(el);
   if(m.sender_id===user.id)setMessageStatus(el,'sent');else{setMessageStatus(el,'received');markConversationRead(m.conversation_id);}
   $('#messages').scrollTop=$('#messages').scrollHeight;
@@ -381,7 +402,7 @@ $('#messageForm').addEventListener('submit',async e=>{
   const conversationId=activeConversation.id,tempId='pending-'+Date.now()+'-'+Math.random().toString(36).slice(2);
   input.value='';
   const el=document.createElement('div');el.className='bubble mine';el.dataset.id=tempId;el.dataset.createdAt=new Date().toISOString();el.dataset.timeLabel=new Date().toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});
-  el.dataset.rawBody=body;el.append(renderChatBody(body));$('#messages').append(el);setMessageStatus(el,'pending');$('#messages').scrollTop=$('#messages').scrollHeight;input.focus();
+  el.dataset.rawBody=body;el.append(renderChatBody(body));ensureChatDay(el.dataset.createdAt);$('#messages').append(el);setMessageStatus(el,'pending');$('#messages').scrollTop=$('#messages').scrollHeight;input.focus();
   const {data,error}=await supabase.from('messages').insert({conversation_id:conversationId,sender_id:user.id,body}).select().single();
   if(error){setMessageStatus(el,'failed');el.querySelector('.delivery-status').addEventListener('click',()=>retryWebMessage(el,body,conversationId));el.querySelector('.delivery-status').title=error.message;return;}
   el.dataset.id=data.id;el.dataset.createdAt=data.created_at;el.dataset.timeLabel=new Date(data.created_at).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'});setMessageStatus(el,'sent');renderAllReadStatuses();
@@ -411,6 +432,39 @@ document.querySelectorAll('.task-filter').forEach(b=>b.onclick=()=>{taskFilter=b
 $('#taskForm').addEventListener('submit',async e=>{e.preventDefault();const when=$('#taskDue').value,kind=$('#taskKind').value,stamp=when?new Date(when).toISOString():null,p={title:$('#taskTitle').value.trim(),description:$('#taskDescription').value.trim()||null,kind,repeat:kind==='reminder'?$('#taskRepeat').value:'none',due_at:kind==='task'?stamp:null,reminder_at:kind==='reminder'?stamp:null,priority:$('#taskPriority').value,updated_at:new Date().toISOString()};if(projectsSupported&&projects.length)p.project_id=$('#taskProject').value||null;if(kind==='reminder'&&!stamp){alert('Pilih tanggal dan waktu pengingat.');return;}$('#saveTask').disabled=true;let r=editingTaskId?await supabase.from('tasks').update(p).eq('id',editingTaskId):await supabase.from('tasks').insert({...p,owner_id:user.id,created_by:user.id,status:'pending',visibility:'personal'});$('#saveTask').disabled=false;if(r.error){alert(r.error.message);return;}$('#cancelTask').click();await loadHubTasks();});
 // Proyek (folder) — tugas milik sendiri + tugas teman di proyek yang dibagi.
 const projectById=id=>projects.find(p=>p.id===id);
+const PROJECT_PHOTO_MAX=3*1024*1024; // 3 MB, sama dengan batas bucket
+// Avatar proyek: foto kalau ada, kalau tidak emoji-nya.
+function projectAvatarEl(p,cls=''){
+  const el=document.createElement('span');el.className='project-avatar'+(cls?' '+cls:'');
+  if(p?.image_url){el.classList.add('has-photo');el.style.backgroundImage='url("'+p.image_url+'")';}
+  else el.textContent=p?.emoji||'📁';
+  return el;
+}
+function projectForConversation(c){return c?.project_id?projects.find(x=>x.id===c.project_id)||null:null;}
+// Foto grup chat memakai foto proyeknya.
+function paintGroupAvatar(el,c){
+  if(!el)return;
+  const project=projectForConversation(c);
+  el.dataset.color='';
+  if(project?.image_url){el.classList.add('has-photo');el.style.backgroundImage='url("'+project.image_url+'")';el.textContent='';}
+  else{el.classList.remove('has-photo');el.style.backgroundImage='';el.textContent=project?.emoji||groupEmoji(c);}
+}
+// Unggah/hapus foto proyek di bucket publik 'project-photos'.
+async function saveProjectPhoto(projectId,file,cleared){
+  try{
+    let imageUrl=null;
+    if(file){
+      const ext=(file.name.split('.').pop()||'jpg').toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,4)||'jpg';
+      const path=projectId+'/'+Date.now()+'.'+ext;
+      const {error}=await supabase.storage.from('project-photos').upload(path,file,{contentType:file.type||'image/jpeg',upsert:true});
+      if(error)return{ok:false,message:error.message};
+      imageUrl=supabase.storage.from('project-photos').getPublicUrl(path).data.publicUrl;
+    }else if(!cleared)return{ok:true};
+    const {error}=await supabase.from('projects').update({image_url:imageUrl,updated_at:new Date().toISOString()}).eq('id',projectId);
+    if(error)return{ok:false,message:error.message};
+    return{ok:true};
+  }catch(err){return{ok:false,message:err?.message||'Gagal menyimpan foto.'};}
+}
 async function loadHubTasks(){if(!user)return;$('#taskSyncStatus').textContent='● Memuat…';
   const [own,proj]=await Promise.all([supabase.from('tasks').select('*').eq('owner_id',user.id).eq('visibility','personal').order('created_at',{ascending:false}),projectsSupported?supabase.from('projects').select('*').order('created_at',{ascending:true}):Promise.resolve({data:[],error:null})]);
   if(own.error){$('#taskSyncStatus').textContent='● Gagal sinkron';$('#taskList').textContent=own.error.message;return;}
@@ -428,19 +482,39 @@ function personName(id){if(id===user?.id)return 'Kamu';return projectPeople[id]?
 function projectStats(id){const list=personalTasks.filter(t=>t.project_id===id);const todos=list.filter(t=>t.kind==='task');const base=todos.length?todos:list;return {done:base.filter(t=>t.status==='completed').length,total:base.length,reminders:list.filter(t=>t.kind==='reminder').length};}
 function deadlineText(iso){if(!iso)return '';const ms=new Date(iso)-Date.now(),day=86400000;const when=new Date(iso).toLocaleString('id-ID',{dateStyle:'medium',timeStyle:'short'});if(ms<0)return '⚠️ Lewat deadline · '+when;const d=Math.floor(ms/day);if(d===0){const h=Math.max(1,Math.round(ms/3600000));return '⏰ Tinggal '+h+' jam · '+when;}return '⏳ Tinggal '+d+' hari · '+when;}
 function renderProjectBar(){const bar=$('#projectBar');if(!bar)return;bar.replaceChildren();if(!projectsSupported){bar.classList.add('hidden');return;}bar.classList.remove('hidden');
-  const chip=(key,label,sub,cls='')=>{const b=document.createElement('button');b.type='button';b.className='project-chip'+(activeProject===key?' active':'')+(cls?' '+cls:'');const l=document.createElement('span');l.textContent=label;b.append(l);if(sub){const sm=document.createElement('small');sm.textContent=sub;b.append(sm);}b.onclick=()=>{activeProject=key;$('#projectForm').classList.add('hidden');renderHubTasks();};return b;};
+  const chip=(key,label,sub,cls='',project=null)=>{const b=document.createElement('button');b.type='button';b.className='project-chip'+(activeProject===key?' active':'')+(cls?' '+cls:'');if(project)b.append(projectAvatarEl(project,'tiny'));const l=document.createElement('span');l.textContent=label;b.append(l);if(sub){const sm=document.createElement('small');sm.textContent=sub;b.append(sm);}b.onclick=()=>{activeProject=key;$('#projectForm').classList.add('hidden');renderHubTasks();};return b;};
   bar.append(chip('all','Semua',''),chip('none','Umum',''));
   const visible=projects.filter(p=>showArchived||!p.archived);
-  for(const p of visible){const st=projectStats(p.id);const late=p.deadline&&new Date(p.deadline)<Date.now()&&st.done<st.total;const soon=p.deadline&&!late&&new Date(p.deadline)-Date.now()<3*86400000;bar.append(chip(p.id,p.emoji+' '+p.title,st.total?st.done+'/'+st.total:'',(p.archived?'archived ':'')+(late?'late':soon?'soon':'')));}
+  for(const p of visible){const st=projectStats(p.id);const late=p.deadline&&new Date(p.deadline)<Date.now()&&st.done<st.total;const soon=p.deadline&&!late&&new Date(p.deadline)-Date.now()<3*86400000;bar.append(chip(p.id,p.image_url?p.title:p.emoji+' '+p.title,st.total?st.done+'/'+st.total:'',(p.archived?'archived ':'')+(late?'late':soon?'soon':''),p.image_url?p:null));}
   const archivedCount=projects.filter(p=>p.archived).length;
   if(archivedCount){const a=document.createElement('button');a.type='button';a.className='project-chip ghosty';a.textContent=showArchived?'Sembunyikan arsip':'Arsip ('+archivedCount+')';a.onclick=()=>{showArchived=!showArchived;renderHubTasks();};bar.append(a);}
   const add=document.createElement('button');add.type='button';add.className='project-chip add';add.textContent='＋ Proyek';add.onclick=()=>openProjectForm();bar.append(add);}
-function openProjectForm(p=null){editingProjectId=p?.id||null;$('#projectForm').classList.remove('hidden');$('#projectFormTitle').textContent=p?'Edit proyek':'Proyek baru';$('#projectTitle').value=p?.title||'';$('#projectEmoji').value=p?.emoji||'📁';$('#projectDeadline').value=toLocalDateTime(p?.deadline);$('#saveProject').textContent=p?'Simpan':'Buat proyek';setTimeout(()=>$('#projectTitle').focus(),30);}
-$('#cancelProject').onclick=()=>{$('#projectForm').reset();$('#projectForm').classList.add('hidden');editingProjectId=null;};
-$('#projectForm').addEventListener('submit',async e=>{e.preventDefault();const title=$('#projectTitle').value.trim();if(!title)return;const dl=$('#projectDeadline').value;const row={title,emoji:$('#projectEmoji').value||'📁',deadline:dl?new Date(dl).toISOString():null,updated_at:new Date().toISOString()};$('#saveProject').disabled=true;const r=editingProjectId?await supabase.from('projects').update(row).eq('id',editingProjectId).select().single():await supabase.from('projects').insert({...row,owner_id:user.id}).select().single();$('#saveProject').disabled=false;if(r.error){alert(r.error.message);return;}$('#cancelProject').click();activeProject=r.data.id;await loadHubTasks();});
+function openProjectForm(p=null){editingProjectId=p?.id||null;setProjectPhotoPreview(p?.image_url||null,false);$('#projectForm').classList.remove('hidden');$('#projectFormTitle').textContent=p?'Edit proyek':'Proyek baru';$('#projectTitle').value=p?.title||'';$('#projectEmoji').value=p?.emoji||'📁';$('#projectDeadline').value=toLocalDateTime(p?.deadline);$('#saveProject').textContent=p?'Simpan':'Buat proyek';setTimeout(()=>$('#projectTitle').focus(),30);}
+let projectPhotoFile=null,projectPhotoUrl=null,projectPhotoCleared=false;
+function setProjectPhotoPreview(url,cleared){
+  if(projectPhotoUrl&&projectPhotoUrl.startsWith('blob:'))URL.revokeObjectURL(projectPhotoUrl);
+  projectPhotoFile=null;projectPhotoUrl=url||null;projectPhotoCleared=!!cleared;
+  const btn=$('#projectPhotoBtn');if(!btn)return;
+  btn.classList.toggle('has-photo',!!projectPhotoUrl);
+  btn.style.backgroundImage=projectPhotoUrl?'url("'+projectPhotoUrl+'")':'';
+  btn.textContent=projectPhotoUrl?'':'📷';
+  if(projectPhotoUrl){const x=document.createElement('i');x.className='photo-x';x.title='Hapus foto';x.textContent='×';x.onclick=e=>{e.stopPropagation();setProjectPhotoPreview(null,true);};btn.append(x);}
+}
+$('#projectPhotoBtn')?.addEventListener('click',()=>$('#projectPhotoInput').click());
+// Tampilan HP: tombol Home & Keluar ada di Profil, meneruskan ke tombol aslinya di topbar.
+$('#profileGoHome')?.addEventListener('click',()=>$('#goHome')?.click());
+$('#profileSignOut')?.addEventListener('click',()=>$('#signOut')?.click());
+$('#projectPhotoInput')?.addEventListener('change',()=>{
+  const input=$('#projectPhotoInput'),file=input.files?.[0];input.value='';
+  if(!file)return;
+  if(file.size>PROJECT_PHOTO_MAX){alert('Foto terlalu besar. Maksimal 3 MB.');return;}
+  setProjectPhotoPreview(URL.createObjectURL(file),false);projectPhotoFile=file;
+});
+$('#cancelProject').onclick=()=>{$('#projectForm').reset();$('#projectForm').classList.add('hidden');editingProjectId=null;setProjectPhotoPreview(null,false);};
+$('#projectForm').addEventListener('submit',async e=>{e.preventDefault();const title=$('#projectTitle').value.trim();if(!title)return;const dl=$('#projectDeadline').value;const row={title,emoji:$('#projectEmoji').value||'📁',deadline:dl?new Date(dl).toISOString():null,updated_at:new Date().toISOString()};$('#saveProject').disabled=true;const r=editingProjectId?await supabase.from('projects').update(row).eq('id',editingProjectId).select().single():await supabase.from('projects').insert({...row,owner_id:user.id}).select().single();if(r.error){$('#saveProject').disabled=false;alert(r.error.message);return;}if(projectPhotoFile||projectPhotoCleared){const photo=await saveProjectPhoto(r.data.id,projectPhotoFile,projectPhotoCleared);if(!photo.ok)alert('Proyek tersimpan, tapi fotonya gagal: '+photo.message);}$('#saveProject').disabled=false;$('#cancelProject').click();activeProject=r.data.id;await loadHubTasks();});
 function renderProjectHead(){const head=$('#projectHead');if(!head)return;const p=projectById(activeProject);if(!p){head.classList.add('hidden');head.replaceChildren();return;}head.classList.remove('hidden');head.replaceChildren();
   const mine=p.owner_id===user.id;const st=projectStats(p.id);const pct=st.total?Math.round(st.done/st.total*100):0;
-  const top=document.createElement('div');top.className='project-head-top';const ttl=document.createElement('div');ttl.className='project-head-title';const em=document.createElement('span');em.className='project-emoji';em.textContent=p.emoji;const tx=document.createElement('div');const h=document.createElement('h3');h.textContent=p.title+(p.archived?' (arsip)':'');const dl=document.createElement('small');dl.textContent=p.deadline?deadlineText(p.deadline):'Tanpa deadline';tx.append(h,dl);ttl.append(em,tx);
+  const top=document.createElement('div');top.className='project-head-top';const ttl=document.createElement('div');ttl.className='project-head-title';const em=projectAvatarEl(p,'big');const tx=document.createElement('div');const h=document.createElement('h3');h.textContent=p.title+(p.archived?' (arsip)':'');const dl=document.createElement('small');dl.textContent=p.deadline?deadlineText(p.deadline):'Tanpa deadline';tx.append(h,dl);ttl.append(em,tx);
   const acts=document.createElement('div');acts.className='project-head-actions';const btn=(t,f,cls='')=>{const b=document.createElement('button');b.type='button';b.textContent=t;if(cls)b.className=cls;b.onclick=f;acts.append(b);};
   const grp=conversations.find(c=>c.project_id===p.id);if(grp)btn('Chat grup',()=>{hubPanel('chats');openConversation(grp);},'primary');
   btn('Edit',()=>openProjectForm(p));
