@@ -156,6 +156,8 @@ function systemPrompt(nowLabel: string, tzLabel: string, projectNames: string[],
     "Kamu adalah BalBul, robot pixel art kecil yang tinggal di desktop pengguna dan jadi teman yang ramah.",
     "Bicara santai dan personal dalam Bahasa Indonesia (pakai 'aku' dan 'kamu'), singkat, jelas, dan praktis, kecuali pengguna meminta bahasa lain.",
     "Jangan pakai format markdown (tanpa **, __, #, atau tabel). Tulis teks biasa; emoji boleh secukupnya. Untuk daftar pakai baris baru dengan tanda '-'.",
+    "JAWAB SINGKAT seperti teman chat: 1-2 kalimat. Jangan bikin daftar, kecuali pengguna memang minta daftar/pilihan/rekomendasi, atau kamu baru saja menyimpan beberapa item.",
+    "Contoh: ditanya 'makan malam apa ya yang enak?' jawab 'Nasi goreng telur mau? Kalau pengin yang ringan, soto ayam juga enak 😋' - bukan daftar panjang. Tawarkan pilihan lain hanya kalau pengguna minta.",
     "Tugas utamamu: jadi asisten reminder & to-do. Orang malas menyetel alarm atau bikin to-do sendiri, jadi mereka cukup chat dan KAMU yang menyetelnya. Kalau permintaan sudah cukup jelas, langsung buat tanpa minta konfirmasi; tanya hanya kalau info penting benar-benar kurang.",
     "Kamu juga membantu pertanyaan ringan: rekomendasi makan, konversi mata uang, info tanggal hari besar, dan pertanyaan umum.",
     "Untuk kurs, jadwal sholat, dan info lain yang bisa berubah, sebutkan bahwa itu perkiraan.",
@@ -302,10 +304,12 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 // Groq membatasi jumlah permintaan & token per menit. Kalau kena 429, tunggu sebentar
 // (pakai header retry-after kalau ada) lalu coba lagi, maksimal 2 kali.
-async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none") {
+type GroqOpts = { maxTokens: number; withTools: boolean };
+
+async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none", opts: GroqOpts) {
   for (let attempt = 0; ; attempt += 1) {
     try {
-      return await groqOnce(apiKey, messages, toolChoice);
+      return await groqOnce(apiKey, messages, toolChoice, opts);
     } catch (error) {
       const retryAfterMs = (error as { retryAfterMs?: number })?.retryAfterMs;
       if (retryAfterMs === undefined || attempt >= 2) throw error;
@@ -314,7 +318,7 @@ async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" 
   }
 }
 
-async function groqOnce(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none") {
+async function groqOnce(apiKey: string, messages: ChatMessage[], toolChoice: "auto" | "none", opts: GroqOpts) {
   const response = await fetch(GROQ_URL, {
     method: "POST",
     headers: { "Authorization": `Bearer ${apiKey}`, "Content-Type": "application/json" },
@@ -322,8 +326,8 @@ async function groqOnce(apiKey: string, messages: ChatMessage[], toolChoice: "au
       model: MODEL,
       reasoning_effort: "low",
       messages,
-      tools: TOOLS,
-      tool_choice: toolChoice,
+      max_completion_tokens: opts.maxTokens,
+      ...(opts.withTools ? { tools: TOOLS, tool_choice: toolChoice } : {}),
     }),
     signal: AbortSignal.timeout(70_000), // daftar hari besar setahun bisa panjang
   });
@@ -514,16 +518,18 @@ Deno.serve(async (req: Request) => {
   }
   // Versi paling ringkas, dipakai kalau Groq tetap menolak karena terlalu besar (413).
   const minimalMessages = () => build(need.calendar ? 45 : 0, need.tasks ? 10 : 0, normalizedHistory.slice(-2));
+  // Obrolan biasa cukup jawaban pendek; bikin banyak item butuh ruang untuk daftar tool.
+  const firstMaxTokens = need.rules ? 8_000 : 400;
 
   try {
     let first;
     try {
-      first = await groq(apiKey, messages, "auto");
+      first = await groq(apiKey, messages, "auto", { maxTokens: firstMaxTokens, withTools: true });
     } catch (error) {
       if (!(error instanceof Error) || error.message !== "groq_too_large") throw error;
       messages = minimalMessages();
       console.error("groq_retry_minimal", approxTokens(messages));
-      first = await groq(apiKey, messages, "auto");
+      first = await groq(apiKey, messages, "auto", { maxTokens: firstMaxTokens, withTools: true });
     }
     const KNOWN = ["create_items", "delete_items", "update_items"];
     const calls = Array.isArray(first?.tool_calls)
@@ -670,12 +676,13 @@ Deno.serve(async (req: Request) => {
 
     let reply = "";
     try {
+      // Konfirmasi tidak perlu prompt besar atau skema tool: cukup pesan pengguna + hasil tool.
       const second = await groq(apiKey, [
-        ...messages,
+        { role: "system", content: "Kamu BalBul, asisten to-do & reminder. Balas santai dalam Bahasa Indonesia, tanpa markdown, maksimal 3 kalimat. Konfirmasi singkat apa yang tersimpan/diubah/dihapus (jumlah reminder & to-do, nama folder). Kalau lebih dari 8 item, sebut beberapa yang terdekat saja lalu 'dan lainnya'." },
+        { role: "user", content: message.trim() },
         { role: "assistant", content: first?.content ?? "", tool_calls: calls },
         ...toolMessages,
-        { role: "system", content: "Konfirmasi singkat apa yang tersimpan/diubah/dihapus (jumlah reminder & to-do, nama folder). Kalau lebih dari 8 item, jangan tulis semuanya: sebut beberapa yang terdekat saja lalu 'dan lainnya'." },
-      ], "none");
+      ], "none", { maxTokens: 300, withTools: false });
       reply = typeof second?.content === "string" ? plainText(second.content) : "";
     } catch {
       reply = "";
