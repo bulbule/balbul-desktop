@@ -106,11 +106,11 @@ const TYPE_LABEL: Record<string, string> = {
   islamic: "hari besar Islam, tidak libur, perkiraan",
   observance: "hari peringatan, tidak libur",
 };
-function calendarText(local: Date): string {
+function calendarText(local: Date, days = 400): string {
   try {
     // Server memakai UTC; `local` berisi jam lokal pengguna di field UTC.
     const today = new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate(), 12));
-    const events = CAL.upcoming(today, 400);
+    const events = CAL.upcoming(today, days);
     const seen = new Set<string>();
     const lines: string[] = [];
     for (const e of events) {
@@ -118,7 +118,7 @@ function calendarText(local: Date): string {
       seen.add(e.name);
       const [y, m, d] = e.date.split("-").map(Number);
       const dt = new Date(Date.UTC(y, m - 1, d, 12));
-      const hj = CAL.hijriFor(dt);
+      const hj = e.islam ? CAL.hijriFor(dt) : null; // tanggal Hijriah hanya untuk hari besar Islam (hemat token)
       const hijri = hj ? `, ${hj.day} ${hj.monthName} ${hj.year} H` : "";
       lines.push(`${e.date} (${DAY_NAMES[dt.getUTCDay()]}${hijri}): ${e.name} [${TYPE_LABEL[e.type] || e.type}${e.official ? "" : ", tanggal libur resmi tahun ini belum terbit"}]`);
     }
@@ -127,6 +127,24 @@ function calendarText(local: Date): string {
     console.error("calendar_failed", error instanceof Error ? error.message : "unknown");
     return "(kalender tidak tersedia)";
   }
+}
+
+// ---------- hemat token ----------
+// Groq (tier gratis) membatasi ~8.000 token per menit per request. Kalender setahun + daftar tugas
+// + skema tool bisa melewati batas itu dan membuat SEMUA chat gagal (HTTP 413). Jadi konteks berat
+// hanya dikirim kalau pesannya memang butuh.
+const DATE_WORDS = /(libur|hari besar|hari raya|tanggal merah|kalender|idul|lebaran|ramadhan|puasa|imlek|natal|nyepi|waisak|maulid|isra|tahun baru|hijriah|muharram|syawal|dzulhijjah|kemerdekaan|17 agustus|peringatan|hari (ibu|guru|santri|pahlawan|kartini|batik|anak|pers|buruh)|cuti|konten|feed|ucapan|tahun ini|setahun|bulan depan|minggu depan|kapan)/i;
+const TASK_WORDS = /(hapus|delete|buang|ubah|ganti|edit|pindah|geser|undur|majukan|ulang|rename|tadi|barusan|yang itu|itu semua|semuanya|daftar|list|lihat|cek|apa aja|apa saja|ada apa|sisa|selesai|folder|proyek|project)/i;
+const TASK_LIMIT_FULL = 60;
+
+function needsContext(message: string, history: ChatMessage[]) {
+  // pesan terakhir user + 2 pesan sebelumnya (untuk "yang tadi", "hapus itu")
+  const recent = [message, ...history.slice(-2).map((m) => m.content ?? "")].join("\n");
+  return { calendar: DATE_WORDS.test(recent), tasks: TASK_WORDS.test(recent) };
+}
+
+function approxTokens(messages: ChatMessage[]): number {
+  return Math.ceil(messages.reduce((n, m) => n + (m.content?.length ?? 0), 0) / 3.2) + 1_000; // + skema tool
 }
 
 // ---------- prompt & tool ----------
@@ -285,7 +303,7 @@ async function groq(apiKey: string, messages: ChatMessage[], toolChoice: "auto" 
   });
   if (!response.ok) {
     console.error("groq_error", response.status);
-    throw new Error("groq_failed");
+    throw new Error(response.status === 413 ? "groq_too_large" : "groq_failed");
   }
   const result = await response.json();
   return result?.choices?.[0]?.message ?? null;
@@ -434,14 +452,46 @@ Deno.serve(async (req: Request) => {
   const findTask = (shortId: unknown) => typeof shortId === "string" && shortId.trim().length >= 6
     ? userTasks.find((t) => t.id.startsWith(shortId.trim().toLowerCase())) ?? null : null;
   const tzName = typeof requestBody?.timezone === "string" ? requestBody.timezone.slice(0, 60) : "Asia/Jakarta";
-  const messages: ChatMessage[] = [
-    { role: "system", content: systemPrompt(fmtLocal(localNow(offset)), tzName, projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : [], calendarText(localNow(offset)), taskList) },
-    ...normalizedHistory,
+  const need = needsContext(message, normalizedHistory);
+  const projectNames = projectsReady ? userProjects.map((p) => `${p.emoji} ${p.title}`) : [];
+  const taskLines = taskList.split("\n").filter(Boolean);
+  const NO_TASKS = `(tidak dikirim untuk menghemat token: ${taskLines.length} item. Kalau pengguna minta ubah/hapus/lihat tugas, minta dia sebut tugasnya lagi.)`;
+  const build = (calDays: number, taskCount: number, hist: ChatMessage[]): ChatMessage[] => [
+    {
+      role: "system",
+      content: systemPrompt(
+        fmtLocal(localNow(offset)), tzName, projectNames,
+        calDays > 0 ? calendarText(localNow(offset), calDays) : "(tidak dikirim; tanya ulang kalau butuh tanggal hari besar)",
+        taskCount > 0 ? taskLines.slice(0, taskCount).join("\n") + (taskLines.length > taskCount ? `\n(...${taskLines.length - taskCount} item lebih lama tidak ditampilkan)` : "") : (taskLines.length ? NO_TASKS : ""),
+      ),
+    },
+    ...hist,
     { role: "user", content: message.trim() },
   ];
+  // Mulai dari konteks yang dibutuhkan, lalu kecilkan sampai muat ~6.500 token.
+  let messages = build(need.calendar ? 400 : 30, need.tasks ? TASK_LIMIT_FULL : 0, normalizedHistory);
+  const shrinkSteps: Array<[number, number, number]> = [
+    [need.calendar ? 200 : 30, need.tasks ? 40 : 0, 10],
+    [need.calendar ? 120 : 14, need.tasks ? 25 : 0, 6],
+    [need.calendar ? 60 : 0, need.tasks ? 15 : 0, 4],
+  ];
+  for (const [cal, tasks, hist] of shrinkSteps) {
+    if (approxTokens(messages) <= 6_500) break;
+    messages = build(cal, tasks, normalizedHistory.slice(-hist));
+  }
+  // Versi paling ringkas, dipakai kalau Groq tetap menolak karena terlalu besar (413).
+  const minimalMessages = () => build(need.calendar ? 45 : 0, need.tasks ? 10 : 0, normalizedHistory.slice(-2));
 
   try {
-    const first = await groq(apiKey, messages, "auto");
+    let first;
+    try {
+      first = await groq(apiKey, messages, "auto");
+    } catch (error) {
+      if (!(error instanceof Error) || error.message !== "groq_too_large") throw error;
+      messages = minimalMessages();
+      console.error("groq_retry_minimal", approxTokens(messages));
+      first = await groq(apiKey, messages, "auto");
+    }
     const KNOWN = ["create_items", "delete_items", "update_items"];
     const calls = Array.isArray(first?.tool_calls)
       ? first.tool_calls.filter((c: { function?: { name?: string } }) => KNOWN.includes(c?.function?.name ?? "")).slice(0, 6)
