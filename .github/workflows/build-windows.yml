@@ -36,6 +36,16 @@ jobs:
         run: |
           npm ls electron-updater --omit=dev
           node -e "const p=require('./node_modules/electron-updater/package.json'); console.log('electron-updater production dependency:', p.version)"
+      - name: Tandai sebagai build uji (bukan rilis)
+        id: testver
+        if: github.event_name == 'workflow_dispatch'
+        shell: pwsh
+        run: |
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version=p.version+'-test.${{ github.run_number }}';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');console.log(p.version)" > version.txt
+          $v = (Get-Content version.txt).Trim()
+          Remove-Item version.txt
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Versi build uji: $v"
       - name: Build Windows installer
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -56,7 +66,7 @@ jobs:
       - name: Upload installer and updater metadata
         uses: actions/upload-artifact@v4
         with:
-          name: balBul-Windows-Installer-v${{ steps.ver.outputs.version }}
+          name: balBul-Windows-Installer-v${{ steps.testver.outputs.version || steps.ver.outputs.version }}
           path: |
             dist/balBul-Setup.exe
             dist/latest.yml
@@ -109,6 +119,13 @@ jobs:
       - name: Install dependencies
         run: |
           if [ -f package-lock.json ]; then npm ci --no-audit --no-fund; else npm install --no-audit --no-fund; fi
+      - name: Tandai sebagai build uji (bukan rilis)
+        id: testver
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          v=$(node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));p.version=p.version+'-test.${{ github.run_number }}';fs.writeFileSync('package.json',JSON.stringify(p,null,2)+'\n');console.log(p.version)")
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          echo "Versi build uji: $v"
       - name: Build macOS installers (arm64 + x64)
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
@@ -118,7 +135,7 @@ jobs:
       - name: Upload macOS installers as artifact
         uses: actions/upload-artifact@v4
         with:
-          name: balBul-macOS-v${{ steps.ver.outputs.version }}
+          name: balBul-macOS-v${{ steps.testver.outputs.version || steps.ver.outputs.version }}
           path: dist/*.dmg
           if-no-files-found: error
           retention-days: 30
