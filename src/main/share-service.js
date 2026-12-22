@@ -15,8 +15,12 @@ const MAX_BAD_REQUESTS = 30;
 const BAD_REQUEST_WINDOW_MS = 60 * 1000;
 const MAX_ACTIVE_GRACE_MS = 2 * 60 * 1000;
 const INVALID_RESPONSE = Buffer.from('Not found');
-const MAX_RECEIVE_BYTES = 95 * 1024 * 1024;
-const MAX_RECEIVE_TOTAL_BYTES = 500 * 1024 * 1024;
+const MAX_RECEIVE_BYTES = 500 * 1024 * 1024;
+const MAX_RECEIVE_TOTAL_BYTES = 2 * 1024 * 1024 * 1024;
+// Tunnel Cloudflare menolak request di atas ~100 MB, jadi HP mengirim file per potongan.
+const RECEIVE_CHUNK_BYTES = 16 * 1024 * 1024;
+const RECEIVE_IDLE_MS = 90 * 1000;
+const RECEIVE_HARD_LIMIT_MS = 60 * 60 * 1000;
 const MAX_RECEIVE_FILES = 20;
 const MAX_SHARE_FILES = 20;
 
@@ -320,59 +324,87 @@ class ShareService {
     }
   }
 
+  // Satu request = satu potongan. Potongan ditulis ke file .part, baru diganti nama setelah lengkap.
   async receiveUpload(session, request, response) {
-    const rawName = request.headers['x-balbul-filename'];
+    const reply = (status, body, extra = {}) => {
+      request.resume();
+      response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': String(Buffer.byteLength(body)), 'Cache-Control': 'no-store', ...extra });
+      response.end(body);
+    };
     let name = '';
-    try { name = safeName(decodeURIComponent(String(rawName || ''))); } catch (_) { name = ''; }
-    const announced = Number(request.headers['content-length']);
-    if (request.headers['content-type'] !== 'application/octet-stream' || !rawName || !name || (request.headers['content-length'] && (!Number.isSafeInteger(announced) || announced <= 0 || announced > session.maxBytes || announced > session.maxTotalBytes-session.totalReceivedBytes))) {
-      request.resume(); response.writeHead(413, { 'Cache-Control': 'no-store' }); response.end('File tidak valid atau batas ukuran sesi tercapai.'); return;
-    }
-    if(session.receivedFiles>=MAX_RECEIVE_FILES){request.resume();response.writeHead(429,{'Cache-Control':'no-store'});response.end('Batas 20 file per sesi sudah tercapai.');return;}
-    if (session.uploading) { request.resume(); response.writeHead(429, { 'Retry-After': '2', 'Cache-Control': 'no-store' }); response.end('Satu file sedang diunggah. Coba lagi sebentar.'); return; }
+    try { name = safeName(decodeURIComponent(String(request.headers['x-balbul-filename'] || ''))); } catch (_) { name = ''; }
+    const id = String(request.headers['x-balbul-upload-id'] || '');
+    const size = Number(request.headers['x-balbul-size']);
+    const offset = Number(request.headers['x-balbul-offset']);
+    const length = Number(request.headers['content-length']);
+    const validNumbers = Number.isSafeInteger(size) && size > 0 && Number.isSafeInteger(offset) && offset >= 0
+      && Number.isSafeInteger(length) && length > 0 && length <= RECEIVE_CHUNK_BYTES && offset + length <= size;
+    if (request.headers['content-type'] !== 'application/octet-stream' || !request.headers['x-balbul-filename'] || !name || !/^[a-z0-9-]{8,64}$/.test(id) || !validNumbers) return reply(400, 'File tidak valid. Muat ulang halaman lalu coba lagi.');
+    // Balasan potongan terakhir bisa hilang di jalan; jangan sampai filenya tersimpan dua kali.
+    if (session.lastUploadId === id) return reply(200, 'OK');
+    if (session.uploading) return reply(429, 'Satu file sedang diunggah. Coba lagi sebentar.', { 'Retry-After': '2' });
+    if (size > session.maxBytes || size + session.totalReceivedBytes > session.maxTotalBytes) return reply(413, 'Batas ukuran file atau sesi tercapai.');
+    if (session.receivedFiles >= MAX_RECEIVE_FILES) return reply(429, 'Batas 20 file per sesi sudah tercapai.');
     session.uploading = true;
     session.activeUploads += 1;
-    let outputPath = '';
-    let outputCreated = false;
-    let received = 0;
-    let tooLarge = false;
+    let written = 0;
+    let partial = session.partial;
     try {
-      const ext = path.extname(name);
-      const stem = path.basename(name, ext);
-      for (let suffix = 0; suffix < 1000; suffix += 1) {
-        const candidate = path.join(session.directory, suffix ? `${stem} (${suffix})${ext}` : name);
-        try { await fs.promises.access(candidate); }
-        catch (_) { outputPath = candidate; break; }
+      if (!partial || partial.id !== id) {
+        if (offset !== 0) return reply(409, 'Upload terputus. Kirim ulang file ini.');
+        await this.discardPartial(session);
+        partial = { id, name, size, received: 0, path: path.join(session.directory, `.balbul-${crypto.randomBytes(8).toString('hex')}.part`) };
+        await fs.promises.writeFile(partial.path, '', { flag: 'wx', mode: 0o600 });
+        session.partial = partial;
       }
-      if (!outputPath) throw new Error('name-conflict');
+      // Potongan yang sudah tersimpan dikirim ulang: beri tahu HP posisi sebenarnya.
+      if (offset !== partial.received || size !== partial.size) return reply(409, 'Posisi upload tidak cocok.', { 'X-Balbul-Offset': String(partial.received) });
       const limiter = new Transform({ transform(chunk, _encoding, callback) {
-        received += chunk.length;
-        if (received > session.maxBytes || received + session.totalReceivedBytes > session.maxTotalBytes) { tooLarge = true; callback(Object.assign(new Error('too-large'), { code: 'TOO_LARGE' })); }
+        written += chunk.length;
+        session.lastActivity = Date.now();
+        if (written > length) callback(Object.assign(new Error('too-large'), { code: 'TOO_LARGE' }));
         else callback(null, chunk);
       } });
-      const output = fs.createWriteStream(outputPath, { flags: 'wx', mode: 0o600 });
-      output.once('open', () => { outputCreated = true; });
-      await pipeline(request, limiter, output);
-      if (!received) throw new Error('empty-file');
+      await pipeline(request, limiter, fs.createWriteStream(partial.path, { flags: 'r+', start: offset }));
+      if (written !== length) throw new Error('incomplete-chunk');
+      partial.received += written;
+      if (partial.received < partial.size) return reply(200, 'LANJUT');
+      const finalPath = await this.freeName(session.directory, partial.name);
+      await fs.promises.rename(partial.path, finalPath);
+      session.partial = null;
+      session.lastUploadId = id;
       session.receivedFiles += 1;
-      session.totalReceivedBytes += received;
-      const file = { name: path.basename(outputPath), size: received, count: session.receivedFiles };
-      this.emit('receive:file', file);
-      response.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': '2', 'Cache-Control': 'no-store' });
-      response.end('OK');
+      session.totalReceivedBytes += partial.size;
+      this.emit('receive:file', { name: path.basename(finalPath), size: partial.size, count: session.receivedFiles });
+      return reply(200, 'OK');
     } catch (error) {
-      if (outputPath && outputCreated) await fs.promises.unlink(outputPath).catch(() => {});
-      if (!response.headersSent) {
-        const status = tooLarge || error.code === 'TOO_LARGE' ? 413 : 400;
-        const body = status === 413 ? 'Batas ukuran file atau sesi tercapai.' : 'Upload terputus. Coba lagi.';
-        response.writeHead(status, { 'Content-Type': 'text/plain; charset=utf-8', 'Content-Length': String(Buffer.byteLength(body)), 'Cache-Control': 'no-store' });
-        response.end(body);
-      }
+      // Buang sisa potongan yang gagal supaya bisa diulang dari posisi yang sama.
+      if (partial) await fs.promises.truncate(partial.path, partial.received).catch(() => {});
+      if (!response.headersSent && !response.destroyed) reply(error.code === 'TOO_LARGE' ? 413 : 500, 'Upload terputus. Coba lagi.');
     } finally {
       session.uploading = false;
       session.activeUploads = Math.max(0, session.activeUploads - 1);
-      if (session.expiring && session.activeUploads === 0 && session.activeDownloads === 0) this.stop('expired');
+      session.lastActivity = Date.now();
+      if (session.stopped) await this.discardPartial(session);
+      else if (session.expiring && session.activeUploads === 0 && session.activeDownloads === 0) this.stop('expired');
     }
+  }
+
+  async freeName(directory, name) {
+    const ext = path.extname(name);
+    const stem = path.basename(name, ext);
+    for (let suffix = 0; suffix < 1000; suffix += 1) {
+      const candidate = path.join(directory, suffix ? `${stem} (${suffix})${ext}` : name);
+      try { await fs.promises.access(candidate); }
+      catch (_) { return candidate; }
+    }
+    throw new Error('name-conflict');
+  }
+
+  async discardPartial(session) {
+    const partial = session.partial;
+    session.partial = null;
+    if (partial) await fs.promises.unlink(partial.path).catch(() => {});
   }
 
   openTunnel(session, port) {
@@ -421,6 +453,12 @@ class ShareService {
 
   expire(session) {
     if (session.stopped) return;
+    // Selama HP masih mengirim file, QR jangan dimatikan dulu (paling lama 1 jam).
+    const now = Date.now();
+    if (session.mode === 'receive' && session.lastActivity && now - session.lastActivity < RECEIVE_IDLE_MS && now - session.startedAt < RECEIVE_HARD_LIMIT_MS) {
+      session.timer = setTimeout(() => this.expire(session), 30 * 1000);
+      return;
+    }
     session.expiring = true;
     session.server.close(); // no new requests; active streams can finish
     this.emit(session.mode === 'receive' ? 'receive:expired' : 'share:expired', {});
@@ -452,6 +490,7 @@ class ShareService {
           });
         }
       }
+      if (!session.uploading) await this.discardPartial(session);
       if (this.session === session) this.session = null;
       this.starting = false;
       if (notify) this.emit(session.mode === 'receive' ? 'receive:closed' : 'share:closed', { reason });
@@ -497,9 +536,17 @@ function receivePage(maxBytes, token) {
   const maxMb = Math.floor(maxBytes / (1024 * 1024));
   return `<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#f4f8ff"><title>BalBul Drop</title><style>
 *{box-sizing:border-box}body{margin:0;padding:28px 16px;background:#f4f7fc;color:#18243a;font:16px system-ui,-apple-system,Segoe UI,sans-serif}.card{width:min(100%,540px);margin:24px auto;padding:30px 24px 26px;background:#fff;border:1px solid #e4e9f1;border-radius:24px;box-shadow:0 12px 34px #132c5010;text-align:center}.brand{display:flex;justify-content:center;align-items:center;gap:10px;margin:0 0 8px}.logo{width:42px;height:42px;border-radius:14px;background:#27d4e8;display:grid;place-items:center;overflow:hidden}.logo img{width:100%;height:100%;object-fit:contain}.brand-name{font-weight:850;font-size:26px;letter-spacing:-.7px}.subtitle{margin:0 0 24px;color:#3063cb;font-size:14px;font-weight:800;letter-spacing:1.2px}.drop{display:block;padding:28px 16px;border:2px dashed #cbd5e1;border-radius:18px;background:#f8fafc;cursor:pointer}.drop svg{width:48px;height:48px;fill:#70819a}.drop strong{display:block;margin:12px 0 4px;font-size:18px}.drop span{display:block;color:#64748b}.chosen{margin:14px 0 0;color:#334155;font-size:13px;overflow-wrap:anywhere}button{width:100%;margin-top:18px;padding:15px;border:0;border-radius:13px;background:#2863e8;color:#fff;font:700 17px system-ui;cursor:pointer}button:disabled{opacity:.6;cursor:wait}.hint{margin:14px 0 0;color:#718096;font-size:12px}.status{min-height:24px;margin-top:18px;color:#334155;font-weight:650}.progress{width:100%;height:8px;margin-top:9px;accent-color:#2863e8}.brandline{margin-top:22px;color:#718096;font-size:11px}@media(max-width:430px){body{padding:12px}.card{margin:20px auto;padding:24px 17px;border-radius:20px}.subtitle{font-size:13px}}
-</style></head><body><main class="card"><div class="brand"><span class="logo"><img src="/upload/${token}/logo" alt=""></span><span class="brand-name">BalBul Drop</span></div><p class="subtitle">KIRIM FILE KE KOMPUTER</p><label class="drop" for="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 5 8a6 6 0 0 0 .5 12H19a5 5 0 0 0 .35-9.96ZM13 16v3h-2v-3H8l4-4 4 4Z"/></svg><strong>Tap di sini untuk memilih file</strong><span>Dokumen, foto, dan format file lain</span><div id="chosen" class="chosen">Maksimal ${maxMb} MB per file · total 500 MB / maksimal 20 file per sesi</div></label><input id="files" type="file" multiple hidden><button id="send" type="button" disabled>Kirim ke Komputer</button><div id="status" class="status" role="status" aria-live="polite"></div><progress id="progress" class="progress" max="100" value="0" hidden></progress><p class="hint">Pastikan BalBul tetap terbuka sampai file selesai dikirim. Siapa pun yang memindai QR ini bisa mengirim file selama sesi aktif.</p><div class="brandline">Terhubung langsung ke BalBul Drop · Link berakhir dalam 10 menit</div></main><script>
-const max=${maxBytes},input=document.getElementById('files'),chosen=document.getElementById('chosen'),button=document.getElementById('send'),status=document.getElementById('status'),progress=document.getElementById('progress');let selected=[];const size=n=>n<1048576?(n/1024).toLocaleString('id-ID',{maximumFractionDigits:1})+' KB':(n/1048576).toLocaleString('id-ID',{maximumFractionDigits:1})+' MB';input.addEventListener('change',()=>{selected=[...input.files];chosen.textContent=selected.length?selected.map(f=>f.name+' · '+size(f.size)).join(' • '):'Maksimal ${maxMb} MB per file';button.disabled=!selected.length;progress.value=0;status.textContent='';});button.addEventListener('click',async()=>{if(!selected.length)return;button.disabled=true;progress.hidden=false;let sent=0;const files=[...selected],total=files.reduce((a,f)=>a+f.size,0);for(const file of files){if(file.size>max){status.textContent=file.name+' melebihi batas ${maxMb} MB.';continue}status.textContent='Mengirim '+file.name+'…';try{await new Promise((resolve,reject)=>{const xhr=new XMLHttpRequest();xhr.open('POST',location.pathname);xhr.setRequestHeader('Content-Type','application/octet-stream');xhr.setRequestHeader('X-Balbul-Filename',encodeURIComponent(file.name));xhr.upload.onprogress=e=>{if(e.lengthComputable)progress.value=Math.round((sent+e.loaded)/(total||1)*100)};xhr.onload=()=>xhr.status===200?resolve():reject(new Error(xhr.responseText||'Upload gagal'));xhr.onerror=()=>reject(new Error('Koneksi terputus'));xhr.send(file)});sent+=file.size;selected=selected.filter(item=>item!==file);chosen.textContent=selected.length?selected.map(f=>f.name+' · '+size(f.size)).join(' • '):'File terkirim. Pilih file lagi untuk mengirim berikutnya.';status.textContent='Terkirim: '+file.name;progress.value=total?Math.round(sent/total*100):100;}catch(error){status.textContent=error.message;break}}if(!selected.length)input.value='';button.disabled=!selected.length;});
+</style></head><body><main class="card"><div class="brand"><span class="logo"><img src="/upload/${token}/logo" alt=""></span><span class="brand-name">BalBul Drop</span></div><p class="subtitle">KIRIM FILE KE KOMPUTER</p><label class="drop" for="files"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.35 10.04A7.49 7.49 0 0 0 5 8a6 6 0 0 0 .5 12H19a5 5 0 0 0 .35-9.96ZM13 16v3h-2v-3H8l4-4 4 4Z"/></svg><strong>Tap di sini untuk memilih file</strong><span>Dokumen, foto, dan format file lain</span><div id="chosen" class="chosen">Maksimal ${maxMb} MB per file · total 2 GB / maksimal 20 file per sesi</div></label><input id="files" type="file" multiple hidden><button id="send" type="button" disabled>Kirim ke Komputer</button><div id="status" class="status" role="status" aria-live="polite"></div><progress id="progress" class="progress" max="100" value="0" hidden></progress><p class="hint">Pastikan BalBul tetap terbuka sampai file selesai dikirim. Siapa pun yang memindai QR ini bisa mengirim file selama sesi aktif.</p><div class="brandline">Terhubung langsung ke BalBul Drop · Link berlaku 10 menit, diperpanjang selama file masih dikirim</div></main><script>
+const max=${maxBytes},step=${RECEIVE_CHUNK_BYTES},input=document.getElementById('files'),chosen=document.getElementById('chosen'),button=document.getElementById('send'),status=document.getElementById('status'),progress=document.getElementById('progress');
+let selected=[];
+const size=n=>n<1048576?(n/1024).toLocaleString('id-ID',{maximumFractionDigits:1})+' KB':(n/1048576).toLocaleString('id-ID',{maximumFractionDigits:1})+' MB';
+const list=()=>selected.map(f=>f.name+' · '+size(f.size)).join(' • ');
+const wait=ms=>new Promise(r=>setTimeout(r,ms));
+input.addEventListener('change',()=>{selected=[...input.files];chosen.textContent=selected.length?list():'Maksimal ${maxMb} MB per file';button.disabled=!selected.length;progress.value=0;status.textContent='';});
+function post(file,id,offset,onProgress){return new Promise(resolve=>{const xhr=new XMLHttpRequest();xhr.open('POST',location.pathname);xhr.setRequestHeader('Content-Type','application/octet-stream');xhr.setRequestHeader('X-Balbul-Filename',encodeURIComponent(file.name));xhr.setRequestHeader('X-Balbul-Upload-Id',id);xhr.setRequestHeader('X-Balbul-Size',file.size);xhr.setRequestHeader('X-Balbul-Offset',offset);xhr.upload.onprogress=e=>onProgress(e.loaded);xhr.onload=()=>resolve({status:xhr.status,text:xhr.responseText,offset:xhr.getResponseHeader('X-Balbul-Offset')});xhr.onerror=()=>resolve({status:0,text:'Koneksi terputus'});xhr.send(file.slice(offset,offset+step));});}
+async function send(file,onProgress){const id=Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,10);let offset=0,fails=0;while(offset<file.size){const res=await post(file,id,offset,n=>onProgress(offset+n));if(res.status===200){offset=Math.min(offset+step,file.size);fails=0;continue}if(res.status===409&&res.offset!==null&&Number(res.offset)!==offset){offset=Number(res.offset);continue}const retry=res.status===0||res.status>=500||(res.status===429&&res.text.startsWith('Satu file'));if(!retry||++fails>5)throw new Error(res.text||'Upload gagal');await wait(2000*fails);}}
+button.addEventListener('click',async()=>{if(!selected.length)return;button.disabled=true;input.disabled=true;progress.hidden=false;let sent=0;const skipped=[],files=[...selected],total=files.reduce((a,f)=>a+f.size,0);for(const file of files){if(file.size>max){skipped.push(file.name);continue}status.textContent='Mengirim '+file.name+'…';try{await send(file,n=>{progress.value=Math.round((sent+n)/(total||1)*100)});sent+=file.size;selected=selected.filter(item=>item!==file);chosen.textContent=selected.length?list():'File terkirim. Pilih file lagi untuk mengirim berikutnya.';status.textContent='Terkirim: '+file.name;progress.value=Math.round(sent/(total||1)*100);}catch(error){status.textContent=error.message;break}}if(skipped.length)status.textContent='Melebihi batas ${maxMb} MB: '+skipped.join(', ');if(!selected.length)input.value='';input.disabled=false;button.disabled=!selected.length;});
 </script></body></html>`;
 }
 
-module.exports = { ShareService, SHARE_TTL_MS, MAX_SHARE_FILES, downloadPage, MAX_RECEIVE_BYTES, MAX_RECEIVE_TOTAL_BYTES, MAX_RECEIVE_FILES, parseRange, safeName };
+module.exports = { ShareService, SHARE_TTL_MS, RECEIVE_CHUNK_BYTES, MAX_SHARE_FILES, downloadPage, MAX_RECEIVE_BYTES, MAX_RECEIVE_TOTAL_BYTES, MAX_RECEIVE_FILES, parseRange, safeName };

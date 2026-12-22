@@ -37,11 +37,33 @@ test('phone receive route serves BalBul Drop page and streams files into the rec
   const script=page.body.match(/<script>([\s\S]*?)<\/script>/)?.[1];assert.ok(script);assert.doesNotThrow(()=>new vm.Script(script));
   const icon=await request(`${base}/logo`);assert.equal(icon.status,200);assert.equal(icon.body,'png');
   const data=Buffer.from('foto dari hp');
-  const upload=await request(`${base}`,{method:'POST',headers:{'Content-Type':'application/octet-stream','Content-Length':String(data.length),'X-Balbul-Filename':encodeURIComponent('Foto HP.txt')},body:data});
+  const upload=await request(`${base}`,{method:'POST',headers:{'Content-Type':'application/octet-stream','Content-Length':String(data.length),'X-Balbul-Filename':encodeURIComponent('Foto HP.txt'),'X-Balbul-Upload-Id':'uji-foto-1','X-Balbul-Size':String(data.length),'X-Balbul-Offset':'0'},body:data});
   assert.equal(upload.status,200);assert.equal(fs.readFileSync(path.join(directory,'Foto HP.txt'),'utf8'),'foto dari hp');
   assert.equal(received[0].name,'Foto HP.txt');assert.equal(received[0].size,data.length);
   const invalid=await request(`http://127.0.0.1:${server.address().port}/upload/${'d'.repeat(32)}`);
   assert.equal(invalid.status,404);
+});
+
+test('large files arrive in chunks, resume after a mismatch, and are never saved twice', async (t) => {
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'balbul-chunk-'));
+  const token = 'e'.repeat(32), received = [];
+  const service = new ShareService({ app: {}, onEvent: (channel, payload) => { if (channel === 'receive:file') received.push(payload); } });
+  const session = { mode:'receive', directory, token, stopped:false, expiring:false, maxBytes:MAX_RECEIVE_BYTES, maxTotalBytes:MAX_RECEIVE_TOTAL_BYTES, badRequests:[], activeUploads:0, activeDownloads:0, receivedFiles:0, totalReceivedBytes:0, uploading:false, sockets:new Set() };
+  const server = createServer((req, res) => service.serve(session, req, res));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(async () => { await new Promise((resolve) => server.close(resolve)); fs.rmSync(directory, { recursive: true, force: true }); });
+  const send = (body, offset, size = 11, id = 'uji-potong-1') => request(`http://127.0.0.1:${server.address().port}/upload/${token}`, { method: 'POST', body, headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(body.length), 'X-Balbul-Filename': 'a.txt', 'X-Balbul-Upload-Id': id, 'X-Balbul-Size': String(size), 'X-Balbul-Offset': String(offset) } });
+  assert.equal((await send('hello ', 0)).body, 'LANJUT');
+  assert.equal(fs.existsSync(path.join(directory, 'a.txt')), false);
+  const again = await send('hello ', 0);
+  assert.equal(again.status, 409);
+  assert.equal(again.headers['x-balbul-offset'], '6');
+  assert.equal((await send('world', 6)).body, 'OK');
+  assert.equal((await send('world', 6)).body, 'OK');
+  assert.equal(fs.readFileSync(path.join(directory, 'a.txt'), 'utf8'), 'hello world');
+  assert.deepEqual(fs.readdirSync(directory), ['a.txt']);
+  assert.equal(received.length, 1);
+  assert.equal((await send('x', 0, MAX_RECEIVE_BYTES + 1, 'uji-besar-1')).status, 413);
 });
 
 test('range parsing and filename sanitizing reject unsafe input', () => {

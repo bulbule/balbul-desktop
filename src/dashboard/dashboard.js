@@ -1137,7 +1137,7 @@ function renderReceiveView(){
       h('p',{class:'cloud-muted'},'Scan QR dengan kamera HP, pilih file, lalu kirim. File masuk ke folder Downloads/BalBul Drop.'),
       qr||h('div',{class:'receive-placeholder'},'QR akan muncul di sini'),
       receiveShare?h('p',{class:'receive-url'},receiveShare.url):null,
-      h('p',{class:'cloud-muted'},receiveShare?`Maksimal ${Math.floor(receiveShare.maxBytes/1048576)} MB per file dan ${Math.floor(receiveShare.maxTotalBytes/1048576)} MB per sesi · QR aktif sampai ${new Date(receiveShare.expiresAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}`:'Sesi QR berlaku 10 menit.'),
+      h('p',{class:'cloud-muted'},receiveShare?`Maksimal ${Math.floor(receiveShare.maxBytes/1048576)} MB per file dan ${Math.floor(receiveShare.maxTotalBytes/1073741824)} GB per sesi · QR aktif sampai ${new Date(receiveShare.expiresAt).toLocaleTimeString('id-ID',{hour:'2-digit',minute:'2-digit'})}`:'Sesi QR berlaku 10 menit.'),
       h('div',{class:'receive-actions'},
         h('button',{class:'cloud-btn primary',type:'button',onclick:startReceiveSession},receiveShare?'Buat QR Baru':'Buat QR Terima File'),
         receiveShare?h('button',{class:'cloud-btn ghost',type:'button',onclick:()=>api.stopReceive()},'Hentikan'):null,

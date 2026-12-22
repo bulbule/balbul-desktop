@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.26 — 22 Desember 2026
+
+- **BalBul Drop muat file lebih besar:** dari HP ke komputer sekarang maksimal 500 MB per file (sebelumnya 95 MB) dan 2 GB per sesi (sebelumnya 500 MB). File dikirim per potongan, dan potongan yang gagal diulang otomatis.
+- QR tidak mati di tengah kirim: masa berlaku 10 menit diperpanjang selama file masih dikirim (paling lama 1 jam).
+
 ## v1.0.25 — 8 Desember 2026
 
 - **Pembatas tanggal di chat** (desktop & web), seperti WhatsApp: "Hari ini", "Kemarin", lalu "Senin, 8 Desember 2026" untuk yang lebih lama.
