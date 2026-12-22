@@ -1,5 +1,10 @@
 # Changelog
 
+## v1.0.27 — 22 Desember 2026
+
+- **BalBul Drop bisa banyak foto:** dari HP ke komputer sekarang sampai 500 file per sesi (sebelumnya 20), total tetap 2 GB.
+- Kiriman banyak file cuma memunculkan satu notifikasi ringkasan, dan halaman di HP menampilkan hitungan file yang sedang dikirim.
+
 ## v1.0.26 — 22 Desember 2026
 
 - **BalBul Drop muat file lebih besar:** dari HP ke komputer sekarang maksimal 500 MB per file (sebelumnya 95 MB) dan 2 GB per sesi (sebelumnya 500 MB). File dikirim per potongan, dan potongan yang gagal diulang otomatis.

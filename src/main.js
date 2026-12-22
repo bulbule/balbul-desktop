@@ -71,9 +71,7 @@ const shareService = new ShareService({
   onEvent: (channel, payload) => {
     if (charWin && !charWin.isDestroyed()) charWin.webContents.send(channel, payload);
     if (channel.startsWith('receive:') && dashWin && !dashWin.isDestroyed()) dashWin.webContents.send(channel, payload);
-    if (channel === 'receive:file' && Notification.isSupported()) {
-      try { new Notification({ title: 'File baru di BalBul Drop', body: `${payload.name} · ${ShareCard.formatSize(payload.size)}`, icon: nativeImage.createFromPath(sprite('idle')) }).show(); } catch (_) { /* no notification permission */ }
-    }
+    if (channel === 'receive:file') notifyReceived(payload);
   },
   log: (message) => {
     console.error(`[BalBul Share] ${message}`);
@@ -85,6 +83,22 @@ const shareService = new ShareService({
     } catch (_) { /* logging must not stop sharing */ }
   },
 });
+
+// Kiriman banyak file digabung jadi satu notifikasi setelah jeda, bukan satu per file.
+let receiveBatch = [];
+let receiveNotifyTimer = null;
+function notifyReceived(file) {
+  receiveBatch.push(file);
+  clearTimeout(receiveNotifyTimer);
+  receiveNotifyTimer = setTimeout(() => {
+    const files = receiveBatch;
+    receiveBatch = [];
+    if (!Notification.isSupported()) return;
+    const total = ShareCard.formatSize(files.reduce((sum, item) => sum + item.size, 0));
+    const body = files.length === 1 ? `${files[0].name} · ${total}` : `${files.length} file masuk · ${total}`;
+    try { new Notification({ title: 'File baru di BalBul Drop', body, icon: nativeImage.createFromPath(sprite('idle')) }).show(); } catch (_) { /* no notification permission */ }
+  }, 5000);
+}
 
 // ---------------------------------------------------------------- penyimpanan (file JSON)
 const tasksPath = () => path.join(app.getPath('userData'), 'tasks.json');

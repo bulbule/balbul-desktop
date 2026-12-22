@@ -53,7 +53,7 @@ balBul hafal kalender Indonesia: libur nasional & cuti bersama (SKB 3 Menteri), 
 - Login akun (Supabase): tugas, pengingat, dan warna balBul sinkron antara desktop, web, dan HP (Realtime + sinkron cadangan tiap 45 detik)
 - **Pesan Teman**: tambah teman pakai kode teman, chat realtime dengan tanda terkirim / dibaca, notifikasi push ke HP
 - **BalBul Share**: drag file ke robot → muncul QR; tombol **Share ke Teman** langsung membuka daftar teman untuk dipilih
-- **BalBul Drop**: scan QR dari HP untuk kirim sampai 20 file ke laptop (masuk ke `Downloads/BalBul Drop`)
+- **BalBul Drop**: scan QR dari HP untuk kirim sampai 500 file ke laptop (masuk ke `Downloads/BalBul Drop`)
 
 **Lainnya**
 - Dashboard baru dengan sidebar, mode Terang / Gelap / Ikuti Windows, efek suara UI
